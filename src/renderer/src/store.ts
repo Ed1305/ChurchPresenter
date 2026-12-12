@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import type { BibleInfo, Detection, LiveState, Service, ServiceItem, Settings, Theme } from '@shared/types'
 import { call } from './api'
+import { setCustomTags } from '@shared/tags'
+
+// every settings update also refreshes the custom formatting tags
+useStoreSubscribe()
 
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 export interface DetectionCard extends Detection { text: string; label: string; bibleId: string; status: 'new' | 'previewed' | 'live' | 'added' | 'dismissed' }
@@ -20,7 +24,7 @@ interface State {
   selectedItemId: string | null
   toasts: Toast[]
   detections: DetectionCard[]
-  modal: { kind: 'song' | 'custom' | 'alert' | 'settings' | 'services' | 'note' | 'bible-import' | 'theme'; id?: string } | null
+  modal: { kind: 'song' | 'custom' | 'alert' | 'settings' | 'services' | 'note' | 'bible-import' | 'theme' | 'maint'; id?: string } | null
 
   toast(text: string, kind?: Toast['kind']): void
   setModal(m: State['modal']): void
@@ -134,6 +138,10 @@ export const useStore = create<State>((set, get) => ({
   },
   clearDetections: () => set({ detections: [] })
 }))
+
+function useStoreSubscribe() {
+  queueMicrotask(() => useStore.subscribe((st, prev) => { if (st.settings !== prev.settings) setCustomTags(st.settings?.customTags) }))
+}
 
 /** Wraps an async action and shows its error as a toast. */
 export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> {

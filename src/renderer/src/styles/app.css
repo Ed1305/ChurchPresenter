@@ -207,3 +207,13 @@ input[type='color'] { width: var(--swatch); height: 28px; padding: 0; border: 1p
 .seg { display: flex; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--c-border); }
 .seg .btn { flex: 1; }
 .slide-thumb { width: 100%; max-width: calc(var(--library-w) * .6); aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); }
+.workspace { gap: 0; }
+.splitter { background: var(--c-border); cursor: col-resize; touch-action: none; }
+.splitter:hover, .splitter:focus-visible { background: var(--c-accent); }
+/* scrolling alert */
+.alert-bar.scroll { white-space: nowrap; overflow: hidden; }
+.alert-bar.scroll > span { display: inline-block; padding-left: 100%; animation: cp-marquee 14s linear infinite; }
+@keyframes cp-marquee { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+.remote-tabs { grid-template-columns: repeat(5, 1fr); }
+.remote-tabs .tab { flex-direction: column; gap: var(--space-1); padding: var(--space-4) var(--space-1); font-size: var(--fs-xs); }
+.remote-hit { padding: var(--space-4) 0; border-bottom: 1px solid var(--c-border); }

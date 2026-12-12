@@ -5,16 +5,18 @@ import { call } from '../api'
 import { attempt, useStore } from '../store'
 import { dragProps, sendCustom } from './actions'
 import { LibraryPictures } from './LibraryPictures'
+import { LibraryMedia } from './LibraryMedia'
 
 export function LibraryCustom() {
-  const [view, setView] = useState<'text' | 'pictures'>('text')
+  const [view, setView] = useState<'text' | 'pictures' | 'media'>('text')
   return (
     <>
       <div className="seg" role="radiogroup" aria-label="Slide kind">
         <button className={`btn${view === 'text' ? ' on' : ' ghost'}`} role="radio" aria-checked={view === 'text'} onClick={() => setView('text')}>Text slides</button>
         <button className={`btn${view === 'pictures' ? ' on' : ' ghost'}`} role="radio" aria-checked={view === 'pictures'} onClick={() => setView('pictures')}>Pictures</button>
+        <button className={`btn${view === 'media' ? ' on' : ' ghost'}`} role="radio" aria-checked={view === 'media'} onClick={() => setView('media')}>Audio/video</button>
       </div>
-      {view === 'text' ? <TextSlides /> : <LibraryPictures />}
+      {view === 'text' ? <TextSlides /> : view === 'pictures' ? <LibraryPictures /> : <LibraryMedia />}
     </>
   )
 }

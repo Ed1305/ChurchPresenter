@@ -1,10 +1,10 @@
 // One renderer for the projector, the preview/live monitors and the stage thumbnails.
 // It always lays out a 1920x1080 canvas and scales it, so what the operator sees in the
 // console is exactly what the congregation sees.
-import { CSSProperties, useLayoutEffect, useRef, useState } from 'react'
+import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { backgroundCss, DEFAULT_THEME } from '@shared/theme'
 import { renderTags } from '@shared/tags'
-import type { BlankMode, Slide, ThemeData } from '@shared/types'
+import type { BlankMode, LiveState, Slide, ThemeData } from '@shared/types'
 import { mediaUrl } from '../api'
 
 export const BASE_W = 1920
@@ -16,16 +16,21 @@ interface Props {
   footer?: string[]
   theme: ThemeData | null
   blank?: BlankMode
-  alert?: { text: string; color: string; background: string; size: number; position: 'top' | 'bottom' } | null
+  alert?: { text: string; color: string; background: string; size: number; position: 'top' | 'bottom'; scroll?: boolean } | null
   /** fill the window (projector) instead of a 16:9 frame */
   fullscreen?: boolean
   outline?: boolean
   label?: string
   /** OBS overlay: no background at all, so the camera shows through */
   transparent?: boolean
+  /** live transport for audio/video items; without it media shows paused at the start */
+  media?: LiveState['media']
+  muted?: boolean
+  /** called with the file length when known, and when playback reaches the end */
+  onMediaReport?(duration: number, ended: boolean): void
 }
 
-export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label, transparent }: Props) {
+export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label, transparent, media, muted = true, onMediaReport }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
   const t = theme ?? DEFAULT_THEME
@@ -56,11 +61,14 @@ export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, 
         {showText && slide?.image && (
           <img className="layer" src={mediaUrl(slide.image)} alt="" style={{ objectFit: 'contain', width: '100%', height: '100%' }} />
         )}
-        {showText && slide && !slide.image && <TextBlock key={`${slide.label}|${slide.text}`} text={slide.text} theme={t} />}
+        {slide?.media && (
+          <MediaLayer key={slide.media.path} src={slide.media} visible={showText} media={media} muted={muted} onReport={onMediaReport} />
+        )}
+        {showText && slide && !slide.image && !slide.media && <TextBlock key={`${slide.label}|${slide.text}`} text={slide.text} theme={t} />}
         {showText && footer.length > 0 && <Footer lines={footer} theme={t} />}
         {alert && (
-          <div className="alert-bar" style={{ [alert.position]: 0, color: alert.color, background: alert.background, fontSize: alert.size, fontFamily: t.main.family }}>
-            {alert.text}
+          <div className={`alert-bar${alert.scroll ? ' scroll' : ''}`} style={{ [alert.position]: 0, color: alert.color, background: alert.background, fontSize: alert.size, fontFamily: t.main.family }}>
+            {alert.scroll ? <span>{alert.text}</span> : alert.text}
           </div>
         )}
       </div>
@@ -125,5 +133,30 @@ function Footer({ lines, theme }: { lines: string[]; theme: ThemeData }) {
     <div className="footer-area" style={{ ...area(theme.footerArea, DEFAULT_THEME.footerArea), fontFamily: f.family, color: f.color, fontSize: f.size, fontWeight: f.bold ? 700 : 400, fontStyle: f.italic ? 'italic' : 'normal', textAlign: theme.alignH === 'justify' ? 'left' : theme.alignH, lineHeight: 1.25 }}>
       {lines.map((l, i) => <div key={i} className="truncate">{l}</div>)}
     </div>
+  )
+}
+
+/** Plays an audio/video item in step with the live transport (position + time since it was set). */
+function MediaLayer({ src, visible, media, muted, onReport }: { src: NonNullable<Slide['media']>; visible: boolean; media?: LiveState['media']; muted: boolean; onReport?: Props['onMediaReport'] }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const sync = () => {
+      const m = media ?? { playing: false, position: 0, at: Date.now(), duration: 0 }
+      const target = m.playing ? m.position + (Date.now() - m.at) / 1000 : m.position
+      if (Number.isFinite(el.duration) && Math.abs(el.currentTime - target) > 0.6) el.currentTime = Math.min(target, el.duration || target)
+      if (m.playing && el.paused && !el.ended) el.play().catch(() => {})
+      if (!m.playing && !el.paused) el.pause()
+    }
+    sync()
+    const t = setInterval(sync, 2000)
+    return () => clearInterval(t)
+  }, [media?.playing, media?.position, media?.at])
+  return (
+    <video ref={ref} className="layer" src={mediaUrl(src.path)} muted={muted} playsInline preload="auto"
+      style={{ objectFit: 'contain', width: '100%', height: '100%', opacity: visible && src.kind === 'video' ? 1 : 0 }}
+      onLoadedMetadata={(e) => onReport?.(e.currentTarget.duration, false)}
+      onEnded={(e) => onReport?.(e.currentTarget.duration, true)} />
   )
 }

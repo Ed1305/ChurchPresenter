@@ -27,10 +27,12 @@ export function Display({ obs = false }: { obs?: boolean }) {
   const c = live?.live
   const slide = c?.item?.payload.slides[c.slide] ?? null
   const alert = live?.alert && settings ? { text: live.alert.text, ...settings.alert } : null
+  // keep "alert.scroll" etc. from settings
   const obsTheme = obs && settings?.obs.themeId ? themes.find((t) => t.id === settings.obs.themeId)?.data : null
   const transparent = obs && (settings?.obs.transparent ?? true)
   return (
     <SlideRender fullscreen slide={slide} footer={c?.item?.payload.footer} theme={obsTheme ?? c?.theme ?? null}
-      blank={live?.blank ?? 'none'} alert={alert} transparent={transparent} />
+      blank={live?.blank ?? 'none'} alert={alert} transparent={transparent}
+      media={live?.media} muted={obs} onMediaReport={obs ? undefined : (d, ended) => { call('live.mediaReport', d, ended).catch(() => {}) }} />
   )
 }

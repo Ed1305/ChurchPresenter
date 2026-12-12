@@ -9,7 +9,8 @@ const emptyCtl = (): ControllerState => ({ item: null, slide: 0, theme: null })
 export class LiveController {
   state: LiveState = {
     preview: emptyCtl(), live: emptyCtl(), blank: 'none', loop: { on: false, seconds: 5 },
-    alert: null, displayOpen: false, serviceItemId: null, rev: 0
+    alert: null, displayOpen: false, serviceItemId: null, rev: 0,
+    media: { playing: false, position: 0, at: 0, duration: 0 }
   }
   private service: Pick<Service, 'items' | 'themeId'> = { items: [], themeId: null }
   private loopTimer: NodeJS.Timeout | null = null
@@ -66,7 +67,10 @@ export class LiveController {
       ...this.state,
       live: { item, slide: clamp(slide, item), theme: this.themeFor(item) },
       blank: s.unblankOnGoLive && changedItem ? 'none' : this.state.blank,
-      serviceItemId: this.service.items.some((i) => i.id === item.id) ? item.id : null
+      serviceItemId: this.service.items.some((i) => i.id === item.id) ? item.id : null,
+      media: changedItem || item.kind === 'media'
+        ? { playing: item.kind === 'media' && s.mediaAutoplay, position: 0, at: Date.now(), duration: 0 }
+        : this.state.media
     }
     if (changedItem && item.kind === 'song' && item.refId) {
       try { this.repos.songs.logUsage(item.refId, item.title) } catch { /* usage log is best effort */ }
@@ -142,6 +146,39 @@ export class LiveController {
       this.state = { ...this.state, live: { ...c, slide: (c.slide + 1) % n } }
       this.push()
     }, this.state.loop.seconds * 1000)
+  }
+
+  /** where the live media is now, in seconds */
+  mediaPosition(): number {
+    const m = this.state.media
+    return m.playing ? m.position + (Date.now() - m.at) / 1000 : m.position
+  }
+
+  mediaPlay(): LiveState {
+    if (this.state.live.item?.kind !== 'media') return this.state
+    this.state = { ...this.state, media: { ...this.state.media, playing: true, position: this.mediaPosition(), at: Date.now() } }
+    return this.push()
+  }
+
+  mediaPause(): LiveState {
+    this.state = { ...this.state, media: { ...this.state.media, playing: false, position: this.mediaPosition(), at: Date.now() } }
+    return this.push()
+  }
+
+  mediaSeek(seconds: number): LiveState {
+    const d = this.state.media.duration
+    const pos = Math.max(0, d ? Math.min(seconds, d) : seconds)
+    this.state = { ...this.state, media: { ...this.state.media, position: pos, at: Date.now() } }
+    return this.push()
+  }
+
+  /** the projector reports the real length once the file is loaded, and when playback ends */
+  mediaReport(duration: number, ended: boolean): LiveState {
+    const m = this.state.media
+    if (ended) this.state = { ...this.state, media: { ...m, playing: false, position: duration, at: Date.now(), duration } }
+    else if (Math.abs(m.duration - duration) > 0.01) this.state = { ...this.state, media: { ...m, duration } }
+    else return this.state
+    return this.push()
   }
 
   alert(text: string): LiveState {

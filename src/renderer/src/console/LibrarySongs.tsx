@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, Eye, FileUp, Music, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react'
+import { BookUser, Copy, Eye, FileUp, Music, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react'
 import type { SongSearchField, SongSummary } from '@shared/types'
 import { call } from '../api'
 import { attempt, useStore } from '../store'
@@ -39,6 +39,7 @@ export function LibrarySongs() {
         <button className="btn icon" aria-label="Duplicate song" title="Duplicate song" disabled={!sel} onClick={() => sel && attempt(async () => { await call('songs.clone', sel); search() })}><Copy /></button>
         <button className="btn icon danger" aria-label="Delete song" title="Delete song" disabled={!sel} onClick={() => sel && del(sel)}><Trash2 /></button>
         <span className="grow" />
+        <button className="btn icon" aria-label="Authors, topics and songbooks" title="Authors, topics and songbooks" onClick={() => setModal({ kind: 'maint' })}><BookUser /></button>
         <button className="btn icon" aria-label="Import songs" title="Import songs (OpenLyrics, CCLI SongSelect, text)" onClick={() => attempt(async () => {
           const r = await call<{ imported: string[]; skipped: { file: string; reason: string }[] } | null>('songs.importFiles')
           if (!r) return

@@ -54,5 +54,6 @@
   --label-w: 210px;
   --num-input-w: 56px;
   --swatch: 36px;
+  --splitter-w: 5px;
   --focus-ring: 0 0 0 2px var(--c-focus);
 }

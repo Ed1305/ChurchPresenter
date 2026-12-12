@@ -62,6 +62,14 @@ describe('repositories (with bundled Bibles)', () => {
     expect(again.songbookEntry).toBe('12')
   })
 
+  it('manages authors: rename, refuses deleting one in use', () => {
+    const a = r.songs.maint('author').find((x) => x.name === 'Fanny Crosby')!
+    expect(a.uses).toBe(1)
+    r.songs.maintRename('author', a.id, 'Frances Crosby')
+    expect(r.songs.search('frances', 'author')[0].title).toBe('Blessed Assurance')
+    expect(() => r.songs.maintDelete('author', a.id)).toThrow(/still used/)
+  })
+
   it('builds slides in verse order', () => {
     const s = r.songs.get(r.songs.search('gloire')[0].id)
     expect(songToSlides(s).map((x) => x.label)).toEqual(['V1', 'C1', 'V2', 'C1', 'V3', 'C1'])

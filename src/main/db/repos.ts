@@ -27,7 +27,9 @@ export const DEFAULT_SETTINGS: Settings = {
   ccliLicence: '',
   lan: { enabled: true, port: 4316, pin: '' },
   obs: { themeId: null, transparent: true },
-  alert: { color: '#ffffff', background: '#b3261e', size: 44, seconds: 12, position: 'bottom' },
+  alert: { color: '#ffffff', background: '#b3261e', size: 44, seconds: 12, position: 'bottom', scroll: false },
+  mediaAutoplay: true,
+  customTags: [],
   detect: {
     engine: 'local', model: 'base', language: 'auto', mode: 'auto-preview', threshold: 0.7,
     bibleEn: null, bibleFr: null, micDeviceId: null, deepgramKeySet: false
@@ -210,6 +212,37 @@ export function createRepos(db: Db) {
     },
     count: (): number => db.prepare('SELECT COUNT(*) AS n FROM songs').get<{ n: number }>()!.n,
     exists: (title: string): boolean => !!db.prepare('SELECT 1 FROM songs WHERE title = ? COLLATE NOCASE').get(title.trim()),
+    /** authors / topics / songbooks with how many songs use each (S05) */
+    maint(kind: 'author' | 'topic' | 'songbook') {
+      const q = {
+        author: 'SELECT a.id, a.display_name AS name, COUNT(sa.song_id) AS uses FROM authors a LEFT JOIN song_authors sa ON sa.author_id = a.id GROUP BY a.id ORDER BY name COLLATE NOCASE',
+        topic: 'SELECT t.id, t.name, COUNT(st.song_id) AS uses FROM topics t LEFT JOIN song_topics st ON st.topic_id = t.id GROUP BY t.id ORDER BY name COLLATE NOCASE',
+        songbook: 'SELECT b.id, b.name, COUNT(sb.song_id) AS uses FROM songbooks b LEFT JOIN song_songbooks sb ON sb.songbook_id = b.id GROUP BY b.id ORDER BY name COLLATE NOCASE'
+      }[kind]
+      return db.prepare(q).all<{ id: string; name: string; uses: number }>().map((r) => ({ ...r, uses: Number(r.uses) }))
+    },
+    maintRename(kind: 'author' | 'topic' | 'songbook', id: string, name: string): void {
+      const n = name.trim()
+      if (!n) throw new UserError('The name cannot be empty.')
+      const [table, col] = kind === 'author' ? ['authors', 'display_name'] : kind === 'topic' ? ['topics', 'name'] : ['songbooks', 'name']
+      if (db.prepare(`SELECT 1 FROM ${table} WHERE ${col} = ? COLLATE NOCASE AND id != ?`).get(n, id)) throw new UserError(`"${n}" already exists.`)
+      db.tx(() => {
+        db.prepare(`UPDATE ${table} SET ${col} = ? WHERE id = ?`).run(n, id)
+        if (kind === 'author') {
+          // keep author search in step
+          for (const r of db.prepare('SELECT song_id FROM song_authors WHERE author_id = ?').all<{ song_id: string }>(id)) {
+            const names = songAuthors(r.song_id).join(' ')
+            db.prepare('UPDATE songs_fts SET authors = ? WHERE song_id = ?').run(names, r.song_id)
+          }
+        }
+      })
+    },
+    maintDelete(kind: 'author' | 'topic' | 'songbook', id: string): void {
+      const [table, link, col] = kind === 'author' ? ['authors', 'song_authors', 'author_id'] : kind === 'topic' ? ['topics', 'song_topics', 'topic_id'] : ['songbooks', 'song_songbooks', 'songbook_id']
+      const n = db.prepare(`SELECT COUNT(*) AS n FROM ${link} WHERE ${col} = ?`).get<{ n: number }>(id)!.n
+      if (Number(n) > 0) throw new UserError(`It is still used by ${n} song${Number(n) === 1 ? '' : 's'}. Remove it from those songs first.`)
+      db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id)
+    },
     names: () => ({
       authors: db.prepare('SELECT display_name AS n FROM authors ORDER BY n COLLATE NOCASE').all<{ n: string }>().map((r) => r.n),
       topics: db.prepare('SELECT name AS n FROM topics ORDER BY n COLLATE NOCASE').all<{ n: string }>().map((r) => r.n),

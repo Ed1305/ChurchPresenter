@@ -76,6 +76,7 @@ export interface Slide {
   label: string // "V1", "C1", "John 3:16", "1"
   text: string // may contain {tag}...{/tag} formatting
   image?: string // absolute path for image slides
+  media?: { path: string; kind: 'audio' | 'video' } // audio/video item
 }
 export type ItemKind = 'song' | 'bible' | 'custom' | 'image' | 'media'
 export interface ServiceItemPayload {
@@ -108,6 +109,8 @@ export interface LiveState {
   blank: BlankMode
   loop: { on: boolean; seconds: number }
   alert: { text: string; until: number } | null
+  /** transport for a live audio/video item; position in seconds at time `at` (ms epoch) */
+  media: { playing: boolean; position: number; at: number; duration: number }
   displayOpen: boolean
   serviceItemId: string | null // which service row is live (for highlighting)
   rev: number
@@ -129,7 +132,9 @@ export interface Settings {
   defaultBibleId: string | null
   secondBibleId: string | null
   ccliLicence: string
-  alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom' }
+  alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom'; scroll: boolean }
+  mediaAutoplay: boolean
+  customTags: { tag: string; description: string; open: string; close: string }[]
   lan: { enabled: boolean; port: number; pin: string }
   obs: { themeId: string | null; transparent: boolean }
   detect: {

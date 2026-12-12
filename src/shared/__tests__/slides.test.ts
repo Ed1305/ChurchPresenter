@@ -39,3 +39,19 @@ describe('slide splitting', () => {
     expect(s[0].text.startsWith('{su}1{/su}')).toBe(true)
   })
 })
+
+import { renderTags, safeTag, setCustomTags } from '../tags'
+describe('formatting tags', () => {
+  it('escapes HTML and renders known tags', () => {
+    expect(renderTags('<b>x</b> {st}bold{/st}')).toBe('&lt;b&gt;x&lt;/b&gt; <strong>bold</strong>')
+  })
+  it('accepts simple custom tags and rejects unsafe ones', () => {
+    expect(safeTag({ tag: 'cy', description: 'Cyan', open: '<span style="color:#00ffff">', close: '</span>' })).toBe(true)
+    expect(safeTag({ tag: 'x', description: '', open: '<img src=x onerror=alert(1)>', close: '' })).toBe(false)
+    expect(safeTag({ tag: 'y', description: '', open: '<span style="background:url(http://x)">', close: '</span>' })).toBe(false)
+    setCustomTags([{ tag: 'cy', description: 'Cyan', open: '<span style="color:#00ffff">', close: '</span>' }])
+    expect(renderTags('{cy}hi{/cy}')).toBe('<span style="color:#00ffff">hi</span>')
+    setCustomTags([])
+    expect(renderTags('{cy}hi{/cy}')).toBe('{cy}hi{/cy}')
+  })
+})

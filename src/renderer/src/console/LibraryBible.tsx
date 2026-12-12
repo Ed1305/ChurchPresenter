@@ -11,6 +11,7 @@ interface Hit { ref: ScriptureRef; label: string; text: string }
 export function LibraryBible() {
   const { bibles, settings, updateSettings, setModal } = useStore()
   const [mode, setMode] = useState<'find' | 'select'>('find')
+  const [words, setWords] = useState<'all' | 'any'>('all')
   const [q, setQ] = useState('')
   const [range, setRange] = useState<VerseRange | null>(null)
   const [hits, setHits] = useState<Hit[] | null>(null)
@@ -31,7 +32,7 @@ export function LibraryBible() {
     } catch (e) {
       // not a reference: fall back to a words search
       if (!override && e instanceof ApiError && e.message.includes("doesn't look like")) {
-        const h = await attempt(() => call<Hit[]>('bibles.searchText', bibleId, text, 'all'))
+        const h = await attempt(() => call<Hit[]>('bibles.searchText', bibleId, text, words))
         setRange(null)
         setHits(h ?? [])
         if (h && h.length === 0) setError({ text: `Nothing found for “${text}”. Try a reference such as:`, examples: (e as ApiError).examples })
@@ -84,6 +85,9 @@ export function LibraryBible() {
         <Search size={14} className="muted" aria-hidden />
         <input className="input grow" type="search" placeholder="John 3:16, Jean 3.16 or words" aria-label="Reference or words" value={q}
           onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && find()} />
+        <select className="select" aria-label="Words to match" title="For word searches" value={words} onChange={(e) => setWords(e.target.value as 'all' | 'any')}>
+          <option value="all">All words</option><option value="any">Any word</option>
+        </select>
         <button className="btn" onClick={() => find()}>Find</button>
       </div>}
       <div className="toolbar">

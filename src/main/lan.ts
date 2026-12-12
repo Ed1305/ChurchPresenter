@@ -12,14 +12,15 @@ import { WebSocketServer, WebSocket } from 'ws'
 
 type Call = (method: string, args: unknown[]) => Promise<{ ok: boolean; data?: unknown; error?: string }>
 
-const READ = new Set(['live.state', 'live.service', 'settings.get', 'themes.list', 'bibles.list', 'songs.search', 'bibles.lookup', 'bibles.parse', 'lan.whoami'])
-const WRITE = new Set(['live.goLive', 'live.preview', 'live.previewToLive', 'live.setSlide', 'live.next', 'live.prev', 'live.stepItem', 'live.blank', 'live.alert', 'live.clear', 'songs.get'])
+const READ = new Set(['live.state', 'live.service', 'settings.get', 'themes.list', 'bibles.list', 'songs.search', 'songs.get', 'bibles.lookup', 'bibles.parse', 'bibles.searchText', 'lan.whoami'])
+const WRITE = new Set(['live.goLive', 'live.preview', 'live.previewToLive', 'live.setSlide', 'live.next', 'live.prev', 'live.stepItem', 'live.blank', 'live.alert', 'live.clear', 'service.add', 'themes.setGlobal', 'live.mediaPlay', 'live.mediaPause', 'live.mediaSeek'])
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp',
-  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime'
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.opus': 'audio/ogg'
 }
 
 export interface LanStatus { running: boolean; port: number; urls: string[]; error?: string; clients: number }

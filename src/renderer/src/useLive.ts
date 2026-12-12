@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { LiveState, Settings } from '@shared/types'
 import { call, on } from './api'
+import { setCustomTags } from '@shared/tags'
 
 /** Subscribe to the live state pushed by the main process (used by display & stage windows). */
 export function useLiveState(): LiveState | null {
@@ -17,8 +18,9 @@ export function useLiveState(): LiveState | null {
 export function useSettings(): Settings | null {
   const [s, setS] = useState<Settings | null>(null)
   useEffect(() => {
-    call<Settings>('settings.get').then(setS).catch(() => {})
-    return on('settings:changed', setS)
+    const apply = (x: Settings) => { setCustomTags(x.customTags); setS(x) }
+    call<Settings>('settings.get').then(apply).catch(() => {})
+    return on('settings:changed', apply)
   }, [])
   return s
 }

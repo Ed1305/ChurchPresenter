@@ -46,9 +46,21 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     'themes.list': () => repos.themes.list(),
     'themes.save': (t: { id?: string; name: string; data: ThemeData }) => { const r = repos.themes.save(t); live.refreshThemes(); return r },
     'themes.delete': (id: string) => repos.themes.delete(id),
+    'themes.setGlobal': (id: string) => {
+      repos.themes.get(id) ?? (() => { throw new UserError('That theme no longer exists.') })()
+      const s = repos.settings.set({ globalThemeId: id })
+      live.refreshThemes()
+      hooks.broadcast('settings:changed', s)
+      return s
+    },
+    /** from the phone remote: the console owns the service, so it receives the item and adds it */
+    'service.add': (item: ServiceItem) => { hooks.broadcast('service:add', item); return true },
 
     'songs.search': (q: string, field?: SongSearchField) => repos.songs.search(q ?? '', field),
     'songs.names': () => repos.songs.names(),
+    'songs.maint': (kind: 'author' | 'topic' | 'songbook') => repos.songs.maint(kind),
+    'songs.maintRename': (kind: 'author' | 'topic' | 'songbook', id: string, name: string) => repos.songs.maintRename(kind, id, name),
+    'songs.maintDelete': (kind: 'author' | 'topic' | 'songbook', id: string) => repos.songs.maintDelete(kind, id),
     'songs.get': (id: string) => repos.songs.get(id),
     'songs.save': (s: Parameters<Repos['songs']['save']>[0]) => repos.songs.save(s),
     'songs.delete': (ids: string[]) => repos.songs.delete(ids),
@@ -90,6 +102,10 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     'live.loop': (on: boolean, seconds?: number) => live.loop(on, seconds),
     'live.alert': (text: string) => live.alert(text),
     'live.clear': () => live.clear(),
+    'live.mediaPlay': () => live.mediaPlay(),
+    'live.mediaPause': () => live.mediaPause(),
+    'live.mediaSeek': (s: number) => live.mediaSeek(s),
+    'live.mediaReport': (duration: number, ended: boolean) => live.mediaReport(duration, ended),
 
     'display.list': () => hooks.listDisplays(),
     'display.open': (id?: number | null) => hooks.openDisplay(id),

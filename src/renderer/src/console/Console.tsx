@@ -14,11 +14,23 @@ import { ServicesDialog } from './ServicesDialog'
 import { NoteDialog } from './NoteDialog'
 import { BibleImportDialog } from './BibleImportDialog'
 import { ThemesDialog } from './Themes'
+import { MaintenanceDialog } from './MaintenanceDialog'
 import { detectEngine } from '../detect/engine'
+import { Splitter } from './Splitter'
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
 
+const DEFAULT_LAYOUT = { library: 320, service: 340, split: 0.5 }
+function useLayout() {
+  const [l, setL] = useState(() => {
+    try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem('cp-layout') ?? '{}') } } catch { return DEFAULT_LAYOUT }
+  })
+  const save = (n: typeof l) => { setL(n); try { localStorage.setItem('cp-layout', JSON.stringify(n)) } catch { /* storage unavailable */ } }
+  return [l, save] as const
+}
+
 export function Console() {
+  const [layout, setLayout] = useLayout()
   const { settings, live, modal, toasts, loadAll, setModal } = useStore()
   const [displays, setDisplays] = useState<DisplayInfo[]>([])
   const listening = detectEngine.useStatus().state === 'listening'
@@ -29,7 +41,8 @@ export function Console() {
     const offs = [
       on('live:state', (s: LiveState) => useStore.setState((st) => (!st.live || s.rev >= st.live.rev ? { live: s } : {}))),
       on('settings:changed', (s: Settings) => useStore.setState({ settings: s })),
-      on('displays:changed', setDisplays)
+      on('displays:changed', setDisplays),
+      on('service:add', (item) => { useStore.getState().addItem(item); useStore.getState().toast(`Added from the phone: ${item.title}`) })
     ]
     return () => offs.forEach((f) => f())
   }, [loadAll])
@@ -85,10 +98,16 @@ export function Console() {
         <button className="btn" onClick={() => setModal({ kind: 'alert' })}><BellRing /> Alert</button>
         <button className="btn icon" aria-label="Settings" title="Settings" onClick={() => setModal({ kind: 'settings' })}><Settings2 /></button>
       </header>
-      <main className="workspace">
+      <main className="workspace" style={{ gridTemplateColumns: `${layout.library}px var(--splitter-w) ${layout.split}fr var(--splitter-w) ${1 - layout.split}fr var(--splitter-w) ${layout.service}px` }}>
         <Library />
+        <Splitter label="Resize library" onReset={() => setLayout({ ...layout, library: DEFAULT_LAYOUT.library })}
+          onMove={(dx) => setLayout({ ...layout, library: Math.max(240, Math.min(640, layout.library + dx)) })} />
         <Controller which="preview" />
+        <Splitter label="Resize preview and live" onReset={() => setLayout({ ...layout, split: DEFAULT_LAYOUT.split })}
+          onMove={(dx) => setLayout({ ...layout, split: Math.max(0.25, Math.min(0.75, layout.split + dx / Math.max(400, window.innerWidth - layout.library - layout.service))) })} />
         <Controller which="live" />
+        <Splitter label="Resize service" onReset={() => setLayout({ ...layout, service: DEFAULT_LAYOUT.service })}
+          onMove={(dx) => setLayout({ ...layout, service: Math.max(260, Math.min(640, layout.service - dx)) })} />
         <ServicePanel />
       </main>
       {modal?.kind === 'song' && <SongEditor id={modal.id} onClose={() => setModal(null)} />}
@@ -96,6 +115,7 @@ export function Console() {
       {modal?.kind === 'alert' && <AlertDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'settings' && <SettingsDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'services' && <ServicesDialog onClose={() => setModal(null)} />}
+      {modal?.kind === 'maint' && <MaintenanceDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'theme' && <ThemesDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'bible-import' && <BibleImportDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'note' && modal.id && <NoteDialog id={modal.id} onClose={() => setModal(null)} />}

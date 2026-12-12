@@ -53,6 +53,7 @@ const webPrefs = () => ({
 
 let lan: LanServer | null = null
 const LAN_EVENTS = new Set(['live:state', 'settings:changed'])
+// 'service:add' goes only to the app's own windows (the console adds it to the open service)
 function broadcast(channel: string, payload: unknown) {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload)
   if (LAN_EVENTS.has(channel)) lan?.broadcast(channel, payload)
@@ -188,16 +189,22 @@ app.whenReady().then(() => {
       'media.list': (kind: 'image' | 'audio' | 'video') => repos.media.list(kind),
       'media.delete': (ids: string[]) => repos.media.delete(ids),
       'media.setGroup': (ids: string[], group: string) => repos.media.setGroup(ids, group),
-      async 'media.import'(kind: 'image', group: string) {
+      async 'media.import'(kind: 'image' | 'av', group: string) {
+        const AUDIO = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus']
+        const VIDEO = ['mp4', 'webm', 'm4v', 'mov', 'mkv']
         const r = await dialog.showOpenDialog(consoleWin!, {
-          title: 'Add pictures', properties: ['openFile', 'multiSelections'],
-          filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+          title: kind === 'image' ? 'Add pictures' : 'Add audio or video', properties: ['openFile', 'multiSelections'],
+          filters: kind === 'image'
+            ? [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+            : [{ name: 'Audio and video', extensions: [...VIDEO, ...AUDIO] }]
         })
         if (r.canceled) return 0
         repos.media.add(r.filePaths.map((f) => {
-          const dest = join(mediaDir, `${crypto.randomUUID()}${extname(f).toLowerCase()}`)
+          const ext = extname(f).toLowerCase()
+          const dest = join(mediaDir, `${crypto.randomUUID()}${ext}`)
           copyFileSync(f, dest)
-          return { kind, name: basename(f).replace(/\.[^.]+$/, ''), path: dest, group }
+          const k = kind === 'image' ? 'image' as const : AUDIO.includes(ext.slice(1)) ? 'audio' as const : 'video' as const
+          return { kind: k, name: basename(f).replace(/\.[^.]+$/, ''), path: dest, group }
         }))
         return r.filePaths.length
       },

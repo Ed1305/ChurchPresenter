@@ -32,3 +32,11 @@ export function picturesItem(rows: PictureRow[], title: string): ServiceItem {
     payload: { slides: rows.map((r) => ({ label: r.name, text: '', image: r.path })), footer: [] }
   }
 }
+
+export interface MediaRow { id: string; kind: 'audio' | 'video'; name: string; path: string; group: string }
+export function mediaItem(r: MediaRow): ServiceItem {
+  return {
+    id: crypto.randomUUID(), kind: 'media', refId: r.id, title: r.name, notes: '', themeId: null,
+    payload: { slides: [{ label: r.kind === 'audio' ? 'Audio' : 'Video', text: '', media: { path: r.path, kind: r.kind } }], footer: [], mediaPath: r.path }
+  }
+}

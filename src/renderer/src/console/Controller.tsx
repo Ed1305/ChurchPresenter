@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { ChevronDown, ChevronUp, EyeOff, Image as ImageIcon, Play, Repeat, Square, SquareX } from 'lucide-react'
+import { ChevronDown, ChevronUp, EyeOff, Image as ImageIcon, Pause, Play, Repeat, Square, SquareX } from 'lucide-react'
+import { useNow } from '../useNow'
 import { stripTags } from '@shared/tags'
 import { call, mediaUrl } from '../api'
 import { attempt, useStore } from '../store'
@@ -33,8 +34,13 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
       </div>
       <div className="ctl-screen">
         <SlideRender outline slide={slides[c?.slide ?? 0] ?? null} footer={item?.payload.footer} theme={c?.theme ?? null}
-          blank={isLive ? blank : 'none'} alert={alert} label={isLive ? 'Live output' : 'Preview'} />
+          blank={isLive ? blank : 'none'} alert={alert} label={isLive ? 'Live output' : 'Preview'}
+          media={isLive ? live?.media : undefined}
+          // sound comes from the output screen; with the output closed the console plays it instead
+          muted={!isLive || !!live?.displayOpen}
+          onMediaReport={isLive ? (d, ended) => { if (!ended || !live?.displayOpen) call('live.mediaReport', d, ended).catch(() => {}) } : undefined} />
       </div>
+      {isLive && item?.kind === 'media' && live && <MediaBar media={live.media} />}
       <div className="toolbar" role="toolbar" aria-label={`${isLive ? 'Live' : 'Preview'} controls`}>
         <button className="btn icon" aria-label="Previous slide" title="Previous slide (Up)" disabled={!item} onClick={() => attempt(() => call('live.prev', which))}><ChevronUp /></button>
         <button className="btn icon" aria-label="Next slide" title="Next slide (Down)" disabled={!item} onClick={() => attempt(() => call('live.next', which))}><ChevronDown /></button>
@@ -67,5 +73,23 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
         </ol>
       </div>
     </section>
+  )
+}
+
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+function MediaBar({ media }: { media: NonNullable<import('@shared/types').LiveState['media']> }) {
+  const now = useNow(media.playing ? 500 : 0)
+  const pos = Math.min(media.playing ? media.position + (now - media.at) / 1000 : media.position, media.duration || Infinity)
+  return (
+    <div className="toolbar" role="group" aria-label="Media">
+      {media.playing
+        ? <button className="btn icon" aria-label="Pause" title="Pause" onClick={() => attempt(() => call('live.mediaPause'))}><Pause /></button>
+        : <button className="btn icon live" aria-label="Play" title="Play" onClick={() => attempt(() => call('live.mediaPlay'))}><Play /></button>}
+      <span className="mono muted">{fmt(pos)}</span>
+      <input className="grow" type="range" min={0} max={media.duration || 1} step={0.5} value={pos} aria-label="Position"
+        onChange={(e) => attempt(() => call('live.mediaSeek', Number(e.target.value)))} />
+      <span className="mono muted">{media.duration ? fmt(media.duration) : '--:--'}</span>
+    </div>
   )
 }

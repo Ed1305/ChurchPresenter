@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import type { Settings } from '@shared/types'
 import { call } from '../api'
 import { Modal } from '../components/Modal'
 import { attempt, useStore } from '../store'
 import { detectEngine } from '../detect/engine'
+import { DEFAULT_TAGS, safeTag, type TagDef } from '@shared/tags'
 
-type Tab = 'general' | 'listening' | 'network' | 'alerts'
+type Tab = 'general' | 'listening' | 'network' | 'alerts' | 'tags'
 interface LanInfo { running: boolean; port: number; urls: string[]; error?: string; clients: number }
 
-const TAB_LABEL: Record<Tab, string> = { general: 'General', listening: 'Listening (verse detection)', network: 'Stage & OBS', alerts: 'Alerts' }
+const TAB_LABEL: Record<Tab, string> = { general: 'General', listening: 'Listening (verse detection)', network: 'Stage & OBS', alerts: 'Alerts', tags: 'Formatting tags' }
 
 function UrlRow({ label, url }: { label: string; url: string }) {
   const [copied, setCopied] = useState(false)
@@ -47,7 +49,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
   return (
     <Modal title="Settings" onClose={onClose} footer={<button className="btn primary" onClick={onClose}>Done</button>}>
       <div className="tabs" role="tablist" style={{ margin: 'calc(var(--space-6) * -1) calc(var(--space-6) * -1) 0' }}>
-        {(['general', 'listening', 'network', 'alerts'] as Tab[]).map((t) => (
+        {(['general', 'listening', 'network', 'alerts', 'tags'] as Tab[]).map((t) => (
           <button key={t} className="tab" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>
         ))}
       </div>
@@ -76,6 +78,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           </div>
           <label className="row"><input type="checkbox" checked={s.unblankOnGoLive} onChange={(e) => save({ unblankOnGoLive: e.target.checked })} /> Un-blank the screen when a new item goes live</label>
           <label className="row"><input type="checkbox" checked={s.showVerseNumbers} onChange={(e) => save({ showVerseNumbers: e.target.checked })} /> Show verse numbers on Bible slides</label>
+          <label className="row"><input type="checkbox" checked={s.mediaAutoplay} onChange={(e) => save({ mediaAutoplay: e.target.checked })} /> Start audio and video as soon as they go live</label>
         </>
       )}
 
@@ -154,6 +157,8 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
         </>
       )}
 
+      {tab === 'tags' && <TagsEditor tags={s.customTags} onSave={(customTags) => save({ customTags })} />}
+
       {tab === 'alerts' && (
         <div className="grid2">
           <label className="field"><span>Text colour</span><input type="color" value={s.alert.color} onChange={(e) => save({ alert: { ...s.alert, color: e.target.value } })} /></label>
@@ -164,8 +169,42 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
             <select className="select" value={s.alert.position} onChange={(e) => save({ alert: { ...s.alert, position: e.target.value as 'top' | 'bottom' } })}>
               <option value="bottom">Bottom</option><option value="top">Top</option>
             </select></label>
+          <label className="row"><input type="checkbox" checked={s.alert.scroll} onChange={(e) => save({ alert: { ...s.alert, scroll: e.target.checked } })} /> Scroll the message across the screen</label>
         </div>
       )}
     </Modal>
+  )
+}
+
+/** S13: custom {tag} styles for lyrics and slides. */
+function TagsEditor({ tags, onSave }: { tags: TagDef[]; onSave(t: TagDef[]): void }) {
+  const [draft, setDraft] = useState<TagDef>({ tag: '', description: '', open: '<span style="color:#00ffff">', close: '</span>' })
+  const taken = [...DEFAULT_TAGS, ...tags].some((t) => t.tag === draft.tag)
+  const ok = draft.tag && !taken && safeTag(draft)
+  return (
+    <>
+      <p className="muted">Wrap words in a tag to style them, for example {'{st}'}bold{'{/st}'}. Your own tags can use simple HTML with a style.</p>
+      <ul className="list">
+        {tags.map((t) => (
+          <li key={t.tag} className="list-row">
+            <code className="chip">{`{${t.tag}}`}</code><span className="grow truncate">{t.description}</span>
+            <span dangerouslySetInnerHTML={{ __html: safeTag(t) ? `${t.open}Sample${t.close}` : '' }} />
+            <button className="btn icon ghost danger" aria-label={`Delete ${t.tag}`} onClick={() => onSave(tags.filter((x) => x.tag !== t.tag))}><Trash2 /></button>
+          </li>
+        ))}
+        {DEFAULT_TAGS.map((t) => (
+          <li key={t.tag} className="list-row"><code className="chip">{`{${t.tag}}`}</code><span className="grow muted">{t.description} (built in)</span></li>
+        ))}
+      </ul>
+      <div className="grid2">
+        <label className="field"><span>Tag (letters and numbers)</span><input className="input mono" value={draft.tag} onChange={(e) => setDraft({ ...draft, tag: e.target.value.trim() })} /></label>
+        <label className="field"><span>Description</span><input className="input" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+        <label className="field"><span>Start HTML</span><input className="input mono" value={draft.open} onChange={(e) => setDraft({ ...draft, open: e.target.value })} /></label>
+        <label className="field"><span>End HTML</span><input className="input mono" value={draft.close} onChange={(e) => setDraft({ ...draft, close: e.target.value })} /></label>
+      </div>
+      {draft.tag && taken && <div className="field-error">That tag name is already used.</div>}
+      {draft.tag && !taken && !safeTag(draft) && <div className="field-error">Only simple tags like &lt;span style="…"&gt; are allowed.</div>}
+      <button className="btn" disabled={!ok} onClick={() => { onSave([...tags, draft]); setDraft({ ...draft, tag: '', description: '' }) }}>Add tag</button>
+    </>
   )
 }

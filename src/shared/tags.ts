@@ -23,7 +23,7 @@ export const DEFAULT_TAGS: TagDef[] = [
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-export function renderTags(text: string, tags: TagDef[] = DEFAULT_TAGS): string {
+export function renderTags(text: string, tags: TagDef[] = allTags()): string {
   const byName = new Map(tags.map((t) => [t.tag, t]))
   let html = escapeHtml(text)
   html = html.replace(/\{(\/?)([a-z0-9]+)\}/gi, (m, slash: string, name: string) => {
@@ -35,3 +35,19 @@ export function renderTags(text: string, tags: TagDef[] = DEFAULT_TAGS): string 
 }
 
 export const stripTags = (text: string) => text.replace(/\{\/?[a-z0-9]+\}/gi, '')
+
+/** Custom tags come from the operator; only simple inline markup with styles is allowed. */
+export function safeTag(t: TagDef): boolean {
+  const html = `${t.open}${t.close}`
+  if (!/^[a-z0-9]{1,12}$/i.test(t.tag)) return false
+  if (/<\s*(script|iframe|object|embed|link|meta|style|img|svg|a)\b/i.test(html)) return false
+  if (/\bon\w+\s*=|javascript:|url\s*\(/i.test(html)) return false
+  return /^(<\/?(span|strong|em|u|sup|sub|br|div|p|small|big|b|i)(\s+style="[^"<>]*")?\s*\/?>)*$/i.test(html.replace(/\s+(?=>)/g, ''))
+}
+
+let extra: TagDef[] = []
+/** Called whenever settings change, in every window. */
+export function setCustomTags(tags: TagDef[] | undefined): void {
+  extra = (tags ?? []).filter((t) => safeTag(t) && !DEFAULT_TAGS.some((d) => d.tag === t.tag))
+}
+export const allTags = (): TagDef[] => [...DEFAULT_TAGS, ...extra]
