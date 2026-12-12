@@ -1,0 +1,73 @@
+// First-run content: public-domain hymns (EN + FR), built-in themes, and the bundled
+// public-domain Bibles (KJV, Darby French).
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import type { SongInput } from '@shared/types'
+import type { BibleBundle, Repos } from './repos'
+
+const SONGS: SongInput[] = [
+  {
+    title: 'Amazing Grace', alternateTitle: '', authors: ['John Newton'], copyright: 'Public domain', ccliNumber: '', comments: '', themeId: null,
+    verseOrder: '',
+    verses: [
+      { type: 'V', number: 1, text: 'Amazing grace! How sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see.' },
+      { type: 'V', number: 2, text: '’Twas grace that taught my heart to fear,\nAnd grace my fears relieved;\nHow precious did that grace appear\nThe hour I first believed.' },
+      { type: 'V', number: 3, text: 'Through many dangers, toils and snares,\nI have already come;\n’Tis grace hath brought me safe thus far,\nAnd grace will lead me home.' },
+      { type: 'V', number: 4, text: 'When we’ve been there ten thousand years,\nBright shining as the sun,\nWe’ve no less days to sing God’s praise\nThan when we’d first begun.' }
+    ]
+  },
+  {
+    title: 'Holy, Holy, Holy', alternateTitle: 'Lord God Almighty', authors: ['Reginald Heber'], copyright: 'Public domain', ccliNumber: '', comments: '', themeId: null,
+    verseOrder: '',
+    verses: [
+      { type: 'V', number: 1, text: 'Holy, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee;\nHoly, holy, holy, merciful and mighty!\nGod in three Persons, blessed Trinity!' },
+      { type: 'V', number: 2, text: 'Holy, holy, holy! All the saints adore Thee,\nCasting down their golden crowns around the glassy sea;\nCherubim and seraphim falling down before Thee,\nWhich wert, and art, and evermore shalt be.' }
+    ]
+  },
+  {
+    title: 'Blessed Assurance', alternateTitle: '', authors: ['Fanny Crosby'], copyright: 'Public domain', ccliNumber: '', comments: '', themeId: null,
+    verseOrder: 'V1 C1 V2 C1',
+    verses: [
+      { type: 'V', number: 1, text: 'Blessed assurance, Jesus is mine!\nO what a foretaste of glory divine!\nHeir of salvation, purchase of God,\nBorn of His Spirit, washed in His blood.' },
+      { type: 'C', number: 1, text: 'This is my story, this is my song,\nPraising my Saviour all the day long;\nThis is my story, this is my song,\nPraising my Saviour all the day long.' },
+      { type: 'V', number: 2, text: 'Perfect submission, perfect delight,\nVisions of rapture now burst on my sight;\nAngels descending bring from above\nEchoes of mercy, whispers of love.' }
+    ]
+  },
+  {
+    title: 'À toi la gloire', alternateTitle: 'A toi la gloire', authors: ['Edmond Budry'], copyright: 'Domaine public', ccliNumber: '', comments: '', themeId: null,
+    verseOrder: 'V1 C1 V2 C1 V3 C1',
+    verses: [
+      { type: 'V', number: 1, text: 'À toi la gloire, ô Ressuscité !\nÀ toi la victoire pour l’éternité !\nBrillant de lumière, l’ange est descendu,\nIl roule la pierre du tombeau vaincu.' },
+      { type: 'C', number: 1, text: 'À toi la gloire, ô Ressuscité !\nÀ toi la victoire pour l’éternité !' },
+      { type: 'V', number: 2, text: 'Vois-le paraître : c’est lui, c’est Jésus,\nTon Sauveur, ton Maître, oh ! ne doute plus !\nSois dans l’allégresse, peuple du Seigneur,\nEt redis sans cesse que Christ est vainqueur !' },
+      { type: 'V', number: 3, text: 'Craindrais-je encore ? Il vit à jamais,\nCelui que j’adore, le Prince de paix ;\nIl est ma victoire, mon puissant soutien,\nMa vie et ma gloire : non, je ne crains rien !' }
+    ]
+  }
+]
+
+export function seed(repos: Repos, biblesDir: string, log: (m: string) => void = console.log): void {
+  repos.themes.ensureBuiltins()
+  if (repos.songs.count() === 0) SONGS.forEach((s) => repos.songs.save(s))
+
+  if (repos.bibles.list().length === 0 && existsSync(biblesDir)) {
+    for (const f of readdirSync(biblesDir).filter((n) => n.endsWith('.json.gz'))) {
+      try {
+        const bundle = JSON.parse(gunzipSync(readFileSync(join(biblesDir, f))).toString('utf8')) as BibleBundle
+        const t0 = Date.now()
+        repos.bibles.importBundle(bundle)
+        log(`[seed] installed ${bundle.abbreviation} in ${Date.now() - t0} ms`)
+      } catch (e) {
+        log(`[seed] could not install ${f}: ${(e as Error).message}`)
+      }
+    }
+    const list = repos.bibles.list()
+    const en = list.find((b) => b.language === 'en')
+    const fr = list.find((b) => b.language === 'fr')
+    const s = repos.settings.get()
+    repos.settings.set({
+      defaultBibleId: s.defaultBibleId ?? en?.id ?? list[0]?.id ?? null,
+      detect: { ...s.detect, bibleEn: s.detect.bibleEn ?? en?.id ?? null, bibleFr: s.detect.bibleFr ?? fr?.id ?? null }
+    })
+  }
+}

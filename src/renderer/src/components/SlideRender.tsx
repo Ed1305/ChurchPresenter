@@ -1,0 +1,126 @@
+// One renderer for the projector, the preview/live monitors and the stage thumbnails.
+// It always lays out a 1920x1080 canvas and scales it, so what the operator sees in the
+// console is exactly what the congregation sees.
+import { CSSProperties, useLayoutEffect, useRef, useState } from 'react'
+import { backgroundCss, DEFAULT_THEME } from '@shared/theme'
+import { renderTags } from '@shared/tags'
+import type { BlankMode, Slide, ThemeData } from '@shared/types'
+import { mediaUrl } from '../api'
+
+export const BASE_W = 1920
+export const BASE_H = 1080
+const MIN_FONT = 28
+
+interface Props {
+  slide: Slide | null
+  footer?: string[]
+  theme: ThemeData | null
+  blank?: BlankMode
+  alert?: { text: string; color: string; background: string; size: number; position: 'top' | 'bottom' } | null
+  /** fill the window (projector) instead of a 16:9 frame */
+  fullscreen?: boolean
+  outline?: boolean
+  label?: string
+}
+
+export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label }: Props) {
+  const frame = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ w: 0, h: 0 })
+  const t = theme ?? DEFAULT_THEME
+
+  useLayoutEffect(() => {
+    const el = frame.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // projector: fit 16:9 inside the window and letterbox; frame: width-driven
+  const scale = fullscreen ? Math.min(box.w / BASE_W, box.h / BASE_H) || 0 : box.w / BASE_W || 0
+  const offX = fullscreen ? (box.w - BASE_W * scale) / 2 : 0
+  const offY = fullscreen ? (box.h - BASE_H * scale) / 2 : 0
+  const showBg = blank !== 'black' && blank !== 'hidden'
+  const showText = blank === 'none'
+
+  return (
+    <div ref={frame} className={fullscreen ? 'display-root' : `screen-frame${outline ? ' outline' : ''}`} aria-label={label} role={label ? 'img' : undefined}>
+      <div className="stage-canvas" style={{ width: BASE_W, height: BASE_H, transform: `translate(${offX}px, ${offY}px) scale(${scale})` }}>
+        <div className="layer" style={{ background: showBg ? backgroundCss(t, mediaUrl) : '#000', opacity: showBg ? 1 : 0 }} />
+        {showBg && t.background.type === 'video' && (
+          <video className="layer" src={mediaUrl(t.background.path)} autoPlay loop muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%' }} />
+        )}
+        {showText && slide?.image && (
+          <img className="layer" src={mediaUrl(slide.image)} alt="" style={{ objectFit: 'contain', width: '100%', height: '100%' }} />
+        )}
+        {showText && slide && !slide.image && <TextBlock key={`${slide.label}|${slide.text}`} text={slide.text} theme={t} />}
+        {showText && footer.length > 0 && <Footer lines={footer} theme={t} />}
+        {alert && (
+          <div className="alert-bar" style={{ [alert.position]: 0, color: alert.color, background: alert.background, fontSize: alert.size, fontFamily: t.main.family }}>
+            {alert.text}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function area(a: ThemeData['mainArea'], fallback: ThemeData['mainArea']): CSSProperties {
+  const r = a.auto ? fallback : a
+  return { left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` }
+}
+
+function TextBlock({ text, theme }: { text: string; theme: ThemeData }) {
+  const outer = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState(theme.main.size)
+
+  // shrink-to-fit: largest font size (<= theme size) at which the text fits the area
+  useLayoutEffect(() => {
+    const o = outer.current
+    const i = inner.current
+    if (!o || !i) return
+    let lo = MIN_FONT
+    let hi = theme.main.size
+    i.style.fontSize = `${hi}px`
+    if (i.scrollHeight <= o.clientHeight && i.scrollWidth <= o.clientWidth) { setSize(hi); return }
+    for (let n = 0; n < 8 && hi - lo > 1; n++) {
+      const mid = Math.floor((lo + hi) / 2)
+      i.style.fontSize = `${mid}px`
+      if (i.scrollHeight <= o.clientHeight && i.scrollWidth <= o.clientWidth) lo = mid
+      else hi = mid
+    }
+    i.style.fontSize = `${lo}px`
+    setSize(lo)
+  }, [text, theme])
+
+  const m = theme.main
+  const shadows: string[] = []
+  if (m.shadow.on) shadows.push(`${m.shadow.size}px ${m.shadow.size}px ${m.shadow.size * 1.5}px ${m.shadow.color}`)
+  const style: CSSProperties = {
+    ...area(theme.mainArea, DEFAULT_THEME.mainArea),
+    justifyContent: theme.alignV === 'top' ? 'flex-start' : theme.alignV === 'bottom' ? 'flex-end' : 'center',
+    animation: theme.transitions ? 'cp-fade var(--motion-slide-fade) ease' : undefined
+  }
+  const innerStyle: CSSProperties = {
+    fontFamily: m.family, color: m.color, fontSize: size, fontWeight: m.bold ? 700 : 400, fontStyle: m.italic ? 'italic' : 'normal',
+    lineHeight: `calc(1.2em + ${m.lineSpacing}px)`, textAlign: theme.alignH,
+    textShadow: shadows.join(', ') || undefined,
+    WebkitTextStroke: m.outline.on ? `${m.outline.size}px ${m.outline.color}` : undefined,
+    paintOrder: 'stroke fill'
+  }
+  return (
+    <div ref={outer} className="text-area" style={style}>
+      <div ref={inner} className="text-inner" style={innerStyle} dangerouslySetInnerHTML={{ __html: renderTags(text) }} />
+    </div>
+  )
+}
+
+function Footer({ lines, theme }: { lines: string[]; theme: ThemeData }) {
+  const f = theme.footer
+  return (
+    <div className="footer-area" style={{ ...area(theme.footerArea, DEFAULT_THEME.footerArea), fontFamily: f.family, color: f.color, fontSize: f.size, fontWeight: f.bold ? 700 : 400, fontStyle: f.italic ? 'italic' : 'normal', textAlign: theme.alignH === 'justify' ? 'left' : theme.alignH, lineHeight: 1.25 }}>
+      {lines.map((l, i) => <div key={i} className="truncate">{l}</div>)}
+    </div>
+  )
+}

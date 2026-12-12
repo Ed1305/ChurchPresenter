@@ -1,0 +1,75 @@
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { openDb } from './index'
+import { createRepos } from './repos'
+import { seed } from './seed'
+import { parseTypedReference } from '@shared/verse-detect/parse'
+import { bibleToSlides, songToSlides } from '@shared/slides'
+
+const fresh = () => {
+  const repos = createRepos(openDb(':memory:'))
+  seed(repos, join(__dirname, '../../../resources/bibles'), () => {})
+  return repos
+}
+
+describe('repositories (with bundled Bibles)', () => {
+  const r = fresh()
+
+  it('seeds themes, songs and both Bibles', () => {
+    expect(r.themes.list().length).toBeGreaterThanOrEqual(4)
+    expect(r.settings.get().globalThemeId).toBeTruthy()
+    expect(r.songs.count()).toBe(4)
+    const langs = r.bibles.list().map((b) => b.language).sort()
+    expect(langs).toEqual(['en', 'fr'])
+  })
+
+  it('looks up John 3:16 in English and French', () => {
+    const s = r.settings.get()
+    const ref = parseTypedReference('John 3:16')!
+    const en = r.bibles.lookup(s.detect.bibleEn!, ref)
+    expect(en.verses[0].text).toMatch(/God so loved the world/)
+    const fr = r.bibles.lookup(s.detect.bibleFr!, ref)
+    expect(fr.verses[0].text).toMatch(/Dieu a tant aimé le monde/)
+    expect(fr.label).toBe('Jean 3:16')
+  })
+
+  it('caps ranges and rejects verses past the end', () => {
+    const id = r.settings.get().defaultBibleId!
+    const range = r.bibles.lookup(id, { book: 43, chapter: 3, verseFrom: 35, verseTo: 99 })
+    expect(range.verses.at(-1)!.verse).toBe(36)
+    expect(() => r.bibles.lookup(id, { book: 43, chapter: 3, verseFrom: 50 })).toThrow(/only has 36 verses/)
+  })
+
+  it('finds text with or without accents', () => {
+    const fr = r.settings.get().detect.bibleFr!
+    expect(r.bibles.searchText(fr, 'vie eternelle').length).toBeGreaterThan(10)
+  })
+
+  it('searches songs by title, lyrics and author', () => {
+    expect(r.songs.search('grace', 'title')[0].title).toBe('Amazing Grace')
+    expect(r.songs.search('ressuscite')[0].title).toBe('À toi la gloire')
+    expect(r.songs.search('crosby', 'author')[0].title).toBe('Blessed Assurance')
+  })
+
+  it('builds slides in verse order', () => {
+    const s = r.songs.get(r.songs.search('gloire')[0].id)
+    expect(songToSlides(s).map((x) => x.label)).toEqual(['V1', 'C1', 'V2', 'C1', 'V3', 'C1'])
+  })
+
+  it('makes Bible slides with a second version', () => {
+    const s = r.settings.get()
+    const range = r.bibles.lookup(s.detect.bibleEn!, { book: 19, chapter: 23 }, s.detect.bibleFr)
+    const slides = bibleToSlides(range, 'verse-per-slide', true)
+    expect(slides).toHaveLength(6)
+    expect(slides[0].text).toMatch(/\{it\}/)
+  })
+
+  it('rejects a bad verse order and saves services', () => {
+    expect(() => r.songs.save({ title: 'X', alternateTitle: '', verses: [{ type: 'V', number: 1, text: 'a' }], verseOrder: 'V1 C1', authors: [], copyright: '', ccliNumber: '', comments: '', themeId: null })).toThrow(/no such verse/)
+    const svc = r.services.save({ id: 'svc1', name: 'Sunday', serviceDate: null, themeId: null, items: [
+      { id: 'i1', kind: 'custom', refId: null, title: 'Welcome', notes: '', themeId: null, payload: { slides: [{ label: '1', text: 'Welcome' }], footer: [] } }
+    ] })
+    expect(svc.items).toHaveLength(1)
+    expect(r.services.list()[0].itemCount).toBe(1)
+  })
+})

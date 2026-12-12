@@ -1,0 +1,115 @@
+// Whitelisted API exposed to the renderer (and later to LAN clients). Every method returns
+// { ok: true, data } or { ok: false, error } so friendly messages reach the UI intact.
+import { parseTypedReference, type ScriptureRef } from '@shared/verse-detect/parse'
+import type { BlankMode, Detection, Service, ServiceItem, Settings, ThemeData } from '@shared/types'
+import type { Repos } from './db/repos'
+import { UserError } from './db/repos'
+import type { LiveController } from './live'
+
+export interface AppHooks {
+  listDisplays(): unknown
+  openDisplay(id?: number | null): void
+  closeDisplay(): void
+  openStage(): void
+  setDeepgramKey(key: string): void
+  cloudStart(language: 'auto' | 'en' | 'fr'): void
+  cloudStop(): void
+  info(): unknown
+  broadcast(channel: string, payload: unknown): void
+}
+
+const REF_EXAMPLES = ['John 3:16', 'Jn 3:16-18', '1 Cor 13:4-7', 'Ps 23', 'Jean 3.16', 'Romains 8:28']
+
+export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
+  const toRef = (r: string | ScriptureRef): ScriptureRef => {
+    if (typeof r !== 'string') return r
+    const ref = parseTypedReference(r)
+    if (!ref) throw new UserError(`"${r}" doesn't look like a Bible reference.`, REF_EXAMPLES)
+    return ref
+  }
+
+  const api = {
+    'app.info': () => hooks.info(),
+
+    'settings.get': () => repos.settings.get(),
+    'settings.set': (patch: Partial<Settings>) => {
+      const s = repos.settings.set(patch)
+      if ('themeLevel' in patch || 'globalThemeId' in patch) live.refreshThemes()
+      hooks.broadcast('settings:changed', s)
+      return s
+    },
+
+    'themes.list': () => repos.themes.list(),
+    'themes.save': (t: { id?: string; name: string; data: ThemeData }) => { const r = repos.themes.save(t); live.refreshThemes(); return r },
+    'themes.delete': (id: string) => repos.themes.delete(id),
+
+    'songs.search': (q: string, field?: 'all' | 'title' | 'lyrics' | 'author') => repos.songs.search(q ?? '', field),
+    'songs.get': (id: string) => repos.songs.get(id),
+    'songs.save': (s: Parameters<Repos['songs']['save']>[0]) => repos.songs.save(s),
+    'songs.delete': (ids: string[]) => repos.songs.delete(ids),
+    'songs.clone': (id: string) => repos.songs.clone(id),
+
+    'bibles.list': () => repos.bibles.list(),
+    'bibles.parse': (text: string) => toRef(text),
+    'bibles.lookup': (bibleId: string, ref: string | ScriptureRef, secondId?: string | null) => repos.bibles.lookup(bibleId, toRef(ref), secondId),
+    'bibles.searchText': (bibleId: string, q: string, mode?: 'all' | 'any') => repos.bibles.searchText(bibleId, q, mode),
+    'bibles.chapterCount': (bibleId: string, book: number) => repos.bibles.chapterCount(bibleId, book),
+    'bibles.verseCount': (bibleId: string, book: number, chapter: number) => repos.bibles.verseCount(bibleId, book, chapter),
+    'bibles.delete': (id: string) => repos.bibles.delete(id),
+
+    'custom.list': (q?: string) => repos.custom.list(q),
+    'custom.get': (id: string) => repos.custom.get(id),
+    'custom.save': (c: Parameters<Repos['custom']['save']>[0]) => repos.custom.save(c),
+    'custom.delete': (ids: string[]) => repos.custom.delete(ids),
+
+    'services.list': () => repos.services.list(),
+    'services.get': (id: string) => repos.services.get(id),
+    'services.save': (s: Service) => repos.services.save(s),
+    'services.delete': (id: string) => repos.services.delete(id),
+
+    'alerts.list': () => repos.alerts.list(),
+    'alerts.save': (text: string) => repos.alerts.save(text),
+    'alerts.delete': (id: string) => repos.alerts.delete(id),
+
+    'live.state': () => live.state,
+    'live.setService': (svc: Pick<Service, 'items' | 'themeId'>) => live.setService(svc),
+    'live.preview': (item: ServiceItem, slide?: number) => live.preview(item, slide),
+    'live.goLive': (item: ServiceItem, slide?: number) => live.goLive(item, slide),
+    'live.previewToLive': () => live.previewToLive(),
+    'live.setSlide': (which: 'preview' | 'live', slide: number) => live.setSlide(which, slide),
+    'live.next': (which?: 'preview' | 'live') => live.next(which),
+    'live.prev': (which?: 'preview' | 'live') => live.prev(which),
+    'live.stepItem': (dir: 1 | -1) => live.stepItem(dir),
+    'live.blank': (mode: BlankMode) => live.blank(mode),
+    'live.loop': (on: boolean, seconds?: number) => live.loop(on, seconds),
+    'live.alert': (text: string) => live.alert(text),
+    'live.clear': () => live.clear(),
+
+    'display.list': () => hooks.listDisplays(),
+    'display.open': (id?: number | null) => hooks.openDisplay(id),
+    'display.close': () => hooks.closeDisplay(),
+    'stage.open': () => hooks.openStage(),
+
+    'detect.log': (d: Detection, serviceId: string | null) => repos.detections.log(d, serviceId),
+    'detect.action': (id: string, action: 'previewed' | 'live' | 'added' | 'dismissed') => repos.detections.setAction(id, action),
+    'detect.setKey': (key: string) => hooks.setDeepgramKey(key),
+    'detect.cloudStart': (language: 'auto' | 'en' | 'fr') => hooks.cloudStart(language),
+    'detect.cloudStop': () => hooks.cloudStop()
+  } satisfies Record<string, (...args: any[]) => unknown>
+
+  async function call(method: string, args: unknown[]): Promise<{ ok: true; data: unknown } | { ok: false; error: string; examples?: string[] }> {
+    const fn = (api as Record<string, (...a: unknown[]) => unknown>)[method]
+    if (!fn) return { ok: false, error: `Unknown action: ${method}` }
+    try {
+      return { ok: true, data: await fn(...(Array.isArray(args) ? args : [])) }
+    } catch (e) {
+      if (e instanceof UserError) return { ok: false, error: e.message, examples: e.examples }
+      console.error(`[api] ${method} failed`, e)
+      return { ok: false, error: 'Something went wrong. The details are in the log.' }
+    }
+  }
+
+  return { api, call }
+}
+
+export type Api = ReturnType<typeof createApi>['api']

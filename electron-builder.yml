@@ -1,0 +1,21 @@
+appId: org.assemblyofsaints.churchpresenter
+productName: ChurchPresenter
+directories:
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources/bibles
+    to: bibles
+asarUnpack:
+  - "**/node_modules/better-sqlite3/**"
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: ChurchPresenter

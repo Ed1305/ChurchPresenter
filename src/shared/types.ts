@@ -1,0 +1,141 @@
+import type { ScriptureRef } from './verse-detect/parse'
+import type { Detection } from './verse-detect/detector'
+
+export type VerseType = 'V' | 'C' | 'B' | 'P' | 'I' | 'E' | 'O'
+export const VERSE_TYPE_LABEL: Record<VerseType, string> = {
+  V: 'Verse', C: 'Chorus', B: 'Bridge', P: 'Pre-chorus', I: 'Intro', E: 'Ending', O: 'Other'
+}
+
+export interface SongVerse { type: VerseType; number: number; text: string }
+
+export interface Song {
+  id: string
+  title: string
+  alternateTitle: string
+  verses: SongVerse[]
+  verseOrder: string
+  authors: string[]
+  copyright: string
+  ccliNumber: string
+  comments: string
+  themeId: string | null
+  createdAt: string
+  updatedAt: string
+}
+export type SongInput = Omit<Song, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+export interface SongSummary { id: string; title: string; alternateTitle: string; authors: string; firstLine: string }
+
+export interface BibleInfo { id: string; name: string; abbreviation: string; language: 'en' | 'fr' | 'other'; copyright: string }
+export interface VerseText { book: number; chapter: number; verse: number; text: string }
+export interface VerseRange {
+  bible: BibleInfo
+  ref: ScriptureRef
+  label: string
+  verses: VerseText[]
+  second?: { bible: BibleInfo; verses: VerseText[] }
+}
+export type BibleLayout = 'verse-per-slide' | 'verse-per-line' | 'continuous'
+
+export interface CustomSlideSet { id: string; title: string; slides: string[]; credits: string; themeId: string | null }
+
+// ---------- themes ----------
+export interface FontSpec {
+  family: string
+  color: string
+  size: number // px at 1080p; scaled to the output height
+  lineSpacing: number // extra px between lines at 1080p
+  bold: boolean
+  italic: boolean
+  outline: { on: boolean; color: string; size: number }
+  shadow: { on: boolean; color: string; size: number }
+}
+export interface Area { auto: boolean; x: number; y: number; w: number; h: number } // percentages of the screen
+export interface ThemeData {
+  background:
+    | { type: 'solid'; color: string }
+    | { type: 'gradient'; from: string; to: string; direction: 'vertical' | 'horizontal' | 'diagonal' | 'radial' }
+    | { type: 'image'; path: string; fill: string }
+    | { type: 'video'; path: string; fill: string }
+  main: FontSpec
+  footer: Omit<FontSpec, 'lineSpacing' | 'outline' | 'shadow'>
+  alignH: 'left' | 'center' | 'right' | 'justify'
+  alignV: 'top' | 'middle' | 'bottom'
+  transitions: boolean
+  mainArea: Area
+  footerArea: Area
+}
+export interface Theme { id: string; name: string; data: ThemeData; isBuiltin: boolean }
+
+// ---------- slides & service ----------
+export interface Slide {
+  label: string // "V1", "C1", "John 3:16", "1"
+  text: string // may contain {tag}...{/tag} formatting
+  image?: string // absolute path for image slides
+}
+export type ItemKind = 'song' | 'bible' | 'custom' | 'image' | 'media'
+export interface ServiceItemPayload {
+  slides: Slide[]
+  footer: string[] // lines shown in the footer
+  mediaPath?: string
+  bibleRef?: ScriptureRef
+  bibleId?: string
+  /** theme chosen on the song / slide set itself (used at "song" theme level) */
+  contentThemeId?: string | null
+}
+export interface ServiceItem {
+  id: string
+  kind: ItemKind
+  refId: string | null
+  title: string
+  notes: string
+  themeId: string | null
+  payload: ServiceItemPayload
+}
+export interface Service { id: string; name: string; serviceDate: string | null; themeId: string | null; items: ServiceItem[]; dirty?: boolean }
+export interface ServiceSummary { id: string; name: string; serviceDate: string | null; updatedAt: string; itemCount: number }
+
+// ---------- live ----------
+export type BlankMode = 'none' | 'black' | 'theme' | 'hidden'
+export interface ControllerState { item: ServiceItem | null; slide: number; theme: ThemeData | null }
+export interface LiveState {
+  preview: ControllerState
+  live: ControllerState
+  blank: BlankMode
+  loop: { on: boolean; seconds: number }
+  alert: { text: string; until: number } | null
+  displayOpen: boolean
+  serviceItemId: string | null // which service row is live (for highlighting)
+  rev: number
+}
+
+export interface DisplayInfo { id: number; label: string; width: number; height: number; primary: boolean; x: number; y: number }
+
+// ---------- settings ----------
+export type DetectMode = 'suggest' | 'auto-preview' | 'auto-live'
+export type DetectEngine = 'local' | 'cloud'
+export interface Settings {
+  globalThemeId: string | null
+  themeLevel: 'song' | 'service' | 'global'
+  displayId: number | null
+  unblankOnGoLive: boolean
+  wrap: 'stop' | 'wrap' | 'next-item'
+  bibleLayout: BibleLayout
+  showVerseNumbers: boolean
+  defaultBibleId: string | null
+  secondBibleId: string | null
+  ccliLicence: string
+  alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom' }
+  detect: {
+    engine: DetectEngine
+    model: 'base' | 'small'
+    language: 'auto' | 'en' | 'fr'
+    mode: DetectMode
+    threshold: number
+    bibleEn: string | null
+    bibleFr: string | null
+    micDeviceId: string | null
+    deepgramKeySet: boolean
+  }
+}
+
+export type { ScriptureRef, Detection }

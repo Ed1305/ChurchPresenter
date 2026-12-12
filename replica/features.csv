@@ -1,0 +1,88 @@
+feature,area,priority,original,clone,notes
+Console with Library / Preview / Live / Service panes,console,must,yes,yes,S01
+Resizable panes and saved layout,console,should,yes,no,original has 3 dockable layouts and lock panels; fixed 4-column layout for now
+Keyboard control (Enter go live; Up/Down slides; Left/Right items; PgUp/PgDn),console,must,yes,yes,"F02; plus Space, B blank, T theme, Esc unblank, Ctrl+S"
+Song list with search across title lyrics author topic songbook theme copyright CCLI,songs,must,yes,partial,S01a; everything/title/lyrics/author; no topic/songbook/CCLI fields yet
+Search as you type,songs,should,yes,yes,setting in General
+Song editor: title alternate title verses copyright CCLI comments,songs,must,yes,yes,S03
+Seven verse types with numbering and edit-all mode,songs,must,yes,yes,S04
+Verse order with validation and unused-verse warning,songs,must,yes,yes,S03
+Optional split marker inside a verse,songs,should,yes,yes,[---]
+Authors topics songbooks with maintenance dialog,songs,should,yes,partial,"S05; authors only, typed as a list; no maintenance dialog"
+Per-song theme,songs,should,yes,yes,
+Clone a song,songs,could,yes,yes,
+Linked background audio on a song,songs,could,yes,no,
+Formatting tags in lyrics with defaults and custom tags,songs,should,yes,partial,S13; default tags render; no custom-tag editor
+Chords in lyrics with transpose on chord view,songs,could,yes,no,S15
+Import OpenLyrics / plain text / CCLI SongSelect text,songs,should,yes,no,S21 subset
+Import the other ~24 legacy song formats,songs,skip,yes,skip,legacy formats; build on demand only
+Bible import from OSIS Zefania OpenSong CSV,bibles,must,yes,no,S06; next milestone; bundled Bibles only
+Ship public-domain Bibles (KJV WEB) as seed,bibles,must,no,yes,our addition; replaces web download; KJV + Darby French (WEB not bundled)
+Scripture reference search (Gen 1:1-12; lists; ranges),bibles,must,yes,yes,S01b Find; English and French book names
+Text search in a Bible (all words or any word),bibles,should,yes,partial,all words from the search box; any-word mode not in UI
+Select tab with book/chapter/verse dropdowns,bibles,should,yes,no,S01b Select
+Second (dual) Bible version,bibles,should,yes,yes,
+Layout styles: verse per slide / per line / continuous / continuous whole verses,bibles,must,yes,partial,3 of 4 (continuous never splits verses)
+Lock / save search results,bibles,could,yes,no,
+Bible metadata and custom book names,bibles,could,yes,no,S07
+Web-download Bibles (BibleGateway etc.),bibles,skip,yes,skip,scraping third-party sites and licensed texts
+Custom slide sets with split slides credits theme,custom,must,yes,yes,S08
+Image library with groups and upload,images,should,yes,no,S01d
+Replace live background with an image,images,could,yes,no,
+Audio and video files with transport controls,media,should,yes,no,S01e browser-playable formats only
+Video theme backgrounds,media,could,yes,no,app knowledge
+CD/DVD device and network streams,media,skip,yes,skip,browser cannot reach these
+Presentation (PowerPoint/Impress) control,presentations,skip,yes,skip,browser cannot drive desktop apps
+Import PDF or slide images as an image group,presentations,could,no,no,our replacement for presentations
+Service: new / open / save,service,must,yes,yes,S01h S22; saved in the database; file export not yet
+Add to service by button and drag-drop,service,must,yes,partial,button; drag from library not yet
+Reorder (drag; top/up/down/bottom),service,must,yes,yes,
+Expand item to see slides and go live on a slide,service,must,yes,partial,slides show in Preview; double-click a slide there to go live on it
+Item notes with badge and hover,service,should,yes,yes,S10; also on stage view
+Rename item / change item theme / media start time,service,should,yes,partial,S10; item theme only
+Unsaved-changes prompt,service,must,yes,yes,
+Saved service carries song content (survives missing songs),service,should,yes,yes,import missing songs; items are snapshots
+Default service name with date,service,could,yes,yes,
+Export/import service as a file,service,should,yes,no,
+Preview controller (no output),controllers,must,yes,yes,S01f
+Live controller with slide list and live render,controllers,must,yes,yes,S01g
+Prev/next slide and item,controllers,must,yes,yes,
+Blank to black / blank to theme / show nothing,controllers,must,yes,yes,show desktop maps to hidden output
+Unblank on next go-live (setting),controllers,should,yes,yes,
+Loop slides with delay,controllers,should,yes,yes,
+Go To verse dropdown,controllers,could,yes,no,
+Slide wrap behaviour (stay / wrap / next item),controllers,could,yes,yes,
+Projector output window,display,must,yes,yes,S02
+Fullscreen on a chosen second display,display,must,yes,yes,native in Electron (screen API); native Electron
+Text auto-fit and split so nothing overflows,display,must,yes,partial,hard part; auto-shrinks to fit; long verses need [---] split
+Fade transitions,display,should,yes,yes,
+Footer with title authors copyright CCLI licence,display,must,yes,yes,
+Single-screen mode (output in a window),display,should,yes,yes,
+Theme manager list with set global and in-use protection,themes,must,yes,partial,"S01i; 4 built-in themes, pick default in Settings; no theme list panel"
+Theme editor: backgrounds fonts outline shadow alignment output areas,themes,must,yes,no,S09; theme data model and renderer support all of it; editor UI next
+Theme levels: song / service / global,themes,must,yes,yes,S12
+Live layout preview in theme editor,themes,should,yes,no,
+Import/export themes,themes,could,yes,no,
+Alerts with placeholder parameter and saved alerts,alerts,must,yes,yes,S11
+Alert styling timeout scrolling position,alerts,should,yes,partial,"colour, size, seconds, position; no scrolling"
+Stage view (clock note current next),stage,must,yes,partial,S14; local window only; LAN access for tablets next
+Web remote: service slides alerts search themes,remote,should,yes,no,S16-S20
+Remote access protection (PIN / sign-in),remote,should,yes,no,S24
+Settings screen,settings,must,yes,yes,S12
+First-run setup,onboarding,could,yes,no,S23
+Print order of service,service,could,yes,no,S25
+Song usage tracking and CSV report,songs,could,yes,no,S26
+Works offline during a service,platform,must,yes,yes,local-first desktop app; cloud speech engine is the only online part
+Projector hardware control (PJLink),projector,skip,yes,skip,raw TCP to LAN devices
+Native Android/iOS remote apps,remote,skip,yes,skip,web remote covers it
+Verse detection: listen to a mic and transcribe live (EN/FR),ai,must,no,partial,S27 our feature; built; mic + Whisper not yet run on real hardware
+Spoken reference parser EN + FR (numbers as words; ordinals; ranges),ai,must,no,yes,S27; 61 unit tests
+Detected-verse cards with Preview / Live / Add / Dismiss,ai,must,no,yes,S27
+Auto-preview detected verse (suggest / auto-preview / auto-live modes),ai,must,no,yes,S28; auto-live has a 2 s cancel window
+Pick Bible per language (EN speech -> English Bible; FR -> French Bible),ai,must,no,yes,S28
+Offline speech engine (local Whisper model),ai,must,no,partial,S28; built; model download and speed to be checked on the media PC
+Cloud speech engine option (Deepgram) for better accuracy,ai,should,no,partial,S28 needs internet + key; built; needs a key to test
+De-duplicate repeated references and confidence threshold,ai,should,no,yes,
+Quote matching (verse quoted without a reference),ai,could,no,no,full-text match on transcript
+Detection history log per service,ai,could,no,partial,logged to the database; no history screen
+Windows installer (NSIS) and auto-start fullscreen projector,platform,should,no,partial,electron-builder; npm run dist builds the installer; not run yet

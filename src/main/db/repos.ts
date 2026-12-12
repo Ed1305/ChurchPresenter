@@ -1,0 +1,334 @@
+// Data layer. The only code that touches SQL. Electron-free so it can be unit-tested.
+import { BOOKS, bookName } from '@shared/books'
+import { checkVerseOrder } from '@shared/slides'
+import { BUILTIN_THEMES, DEFAULT_THEME } from '@shared/theme'
+import { formatRef, type ScriptureRef } from '@shared/verse-detect/parse'
+import type {
+  BibleInfo, CustomSlideSet, Detection, Service, ServiceItem, ServiceSummary, Settings, Song, SongInput,
+  SongSummary, Theme, ThemeData, VerseRange, VerseText
+} from '@shared/types'
+import { Db, now, uid } from './index'
+
+export class UserError extends Error {
+  constructor(message: string, public examples?: string[]) { super(message) }
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  globalThemeId: null,
+  themeLevel: 'song',
+  displayId: null,
+  unblankOnGoLive: true,
+  wrap: 'stop',
+  bibleLayout: 'verse-per-slide',
+  showVerseNumbers: true,
+  defaultBibleId: null,
+  secondBibleId: null,
+  ccliLicence: '',
+  alert: { color: '#ffffff', background: '#b3261e', size: 44, seconds: 12, position: 'bottom' },
+  detect: {
+    engine: 'local', model: 'base', language: 'auto', mode: 'auto-preview', threshold: 0.7,
+    bibleEn: null, bibleFr: null, micDeviceId: null, deepgramKeySet: false
+  }
+}
+
+/** FTS5 query from free text: every word must match (prefix), quotes escaped. */
+function ftsQuery(q: string, columns?: string[], any = false): string | null {
+  const words = q.normalize('NFC').split(/[^\p{L}\p{N}']+/u).filter((w) => w.length > 0)
+  if (!words.length) return null
+  const body = words.map((w) => `"${w.replace(/"/g, '""')}"*`).join(any ? ' OR ' : ' ')
+  return columns ? `{${columns.join(' ')}} : (${body})` : body
+}
+
+export interface BibleBundle {
+  name: string; abbreviation: string; language: 'en' | 'fr' | 'other'; copyright: string
+  books: { ref: number; name: string; chapters: string[][] }[]
+}
+
+export function createRepos(db: Db) {
+  // ---------------- settings ----------------
+  const settings = {
+    get(): Settings {
+      const rows = db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>()
+      const s: any = structuredClone(DEFAULT_SETTINGS)
+      for (const r of rows) {
+        const v = JSON.parse(r.value)
+        s[r.key] = v && typeof v === 'object' && !Array.isArray(v) && s[r.key] && typeof s[r.key] === 'object' ? { ...s[r.key], ...v } : v
+      }
+      return s
+    },
+    set(patch: Partial<Settings>): Settings {
+      const cur = settings.get() as any
+      db.tx(() => {
+        for (const [k, v] of Object.entries(patch)) {
+          const merged = v && typeof v === 'object' && !Array.isArray(v) && cur[k] && typeof cur[k] === 'object' ? { ...cur[k], ...v } : v
+          db.prepare('INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, JSON.stringify(merged))
+        }
+      })
+      return settings.get()
+    }
+  }
+
+  // ---------------- themes ----------------
+  const rowToTheme = (r: any): Theme => ({ id: r.id, name: r.name, data: { ...DEFAULT_THEME, ...JSON.parse(r.data) }, isBuiltin: !!r.is_builtin })
+  const themes = {
+    list: (): Theme[] => db.prepare('SELECT * FROM themes ORDER BY name COLLATE NOCASE').all().map(rowToTheme),
+    get: (id: string | null): Theme | null => {
+      if (!id) return null
+      const r = db.prepare('SELECT * FROM themes WHERE id = ?').get(id)
+      return r ? rowToTheme(r) : null
+    },
+    save(t: { id?: string; name: string; data: ThemeData }): Theme {
+      const name = t.name.trim()
+      if (!name) throw new UserError('Give the theme a name.')
+      const clash = db.prepare('SELECT id FROM themes WHERE name = ? COLLATE NOCASE AND id != ?').get<{ id: string }>(name, t.id ?? '')
+      if (clash) throw new UserError(`A theme called "${name}" already exists.`)
+      const id = t.id ?? uid()
+      const ts = now()
+      db.prepare(`INSERT INTO themes(id, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET name = excluded.name, data = excluded.data, updated_at = excluded.updated_at`).run(id, name, JSON.stringify(t.data), ts, ts)
+      return themes.get(id)!
+    },
+    delete(id: string): void {
+      if (settings.get().globalThemeId === id) throw new UserError('This is the default theme. Choose another default before deleting it.')
+      db.prepare('DELETE FROM themes WHERE id = ?').run(id)
+    },
+    ensureBuiltins(): void {
+      const count = db.prepare('SELECT COUNT(*) AS n FROM themes').get<{ n: number }>()!.n
+      if (count > 0) return
+      const ts = now()
+      let firstId: string | null = null
+      db.tx(() => {
+        for (const t of BUILTIN_THEMES) {
+          const id = uid()
+          firstId ??= id
+          db.prepare('INSERT INTO themes(id, name, data, is_builtin, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)').run(id, t.name, JSON.stringify(t.data), ts, ts)
+        }
+      })
+      if (!settings.get().globalThemeId) settings.set({ globalThemeId: firstId })
+    }
+  }
+
+  // ---------------- songs ----------------
+  const songAuthors = (songId: string): string[] =>
+    db.prepare('SELECT a.display_name AS n FROM song_authors sa JOIN authors a ON a.id = sa.author_id WHERE sa.song_id = ? ORDER BY sa.position')
+      .all<{ n: string }>(songId).map((r) => r.n)
+
+  const rowToSong = (r: any): Song => ({
+    id: r.id, title: r.title, alternateTitle: r.alternate_title, verses: JSON.parse(r.verses), verseOrder: r.verse_order,
+    authors: songAuthors(r.id), copyright: r.copyright, ccliNumber: r.ccli_number, comments: r.comments,
+    themeId: r.theme_id, createdAt: r.created_at, updatedAt: r.updated_at
+  })
+
+  const toSummary = (r: any): SongSummary => {
+    const verses = JSON.parse(r.verses) as { text: string }[]
+    return { id: r.id, title: r.title, alternateTitle: r.alternate_title, authors: songAuthors(r.id).join(', '), firstLine: (verses[0]?.text ?? '').split('\n')[0] }
+  }
+
+  const songs = {
+    get(id: string): Song {
+      const r = db.prepare('SELECT * FROM songs WHERE id = ?').get(id)
+      if (!r) throw new UserError('That song no longer exists.')
+      return rowToSong(r)
+    },
+    search(q: string, field: 'all' | 'title' | 'lyrics' | 'author' = 'all', limit = 300): SongSummary[] {
+      const cols = field === 'title' ? ['title', 'alternate_title'] : field === 'lyrics' ? ['lyrics'] : field === 'author' ? ['authors'] : undefined
+      const fq = ftsQuery(q, cols)
+      if (!fq) return db.prepare('SELECT * FROM songs ORDER BY title COLLATE NOCASE LIMIT ?').all(limit).map(toSummary)
+      return db.prepare(`SELECT s.* FROM songs_fts f JOIN songs s ON s.id = f.song_id WHERE songs_fts MATCH ? ORDER BY bm25(songs_fts, 0, 10, 8, 1, 3) LIMIT ?`)
+        .all(fq, limit).map(toSummary)
+    },
+    save(input: SongInput): Song {
+      const title = input.title.trim()
+      if (!title) throw new UserError('Every song needs a title.')
+      if (!input.verses.length || input.verses.every((v) => !v.text.trim())) throw new UserError('Add at least one verse with words in it.')
+      const check = checkVerseOrder(input.verses, input.verseOrder)
+      if (check.errors.length) throw new UserError(check.errors[0])
+      const id = input.id ?? uid()
+      const ts = now()
+      db.tx(() => {
+        db.prepare(`INSERT INTO songs(id, title, alternate_title, verses, verse_order, copyright, ccli_number, comments, theme_id, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET title=excluded.title, alternate_title=excluded.alternate_title, verses=excluded.verses,
+            verse_order=excluded.verse_order, copyright=excluded.copyright, ccli_number=excluded.ccli_number,
+            comments=excluded.comments, theme_id=excluded.theme_id, updated_at=excluded.updated_at`)
+          .run(id, title, input.alternateTitle.trim(), JSON.stringify(input.verses), input.verseOrder.trim(), input.copyright.trim(),
+            input.ccliNumber.trim(), input.comments, input.themeId, ts, ts)
+        db.prepare('DELETE FROM song_authors WHERE song_id = ?').run(id)
+        input.authors.map((a) => a.trim()).filter(Boolean).forEach((name, i) => {
+          let a = db.prepare('SELECT id FROM authors WHERE display_name = ? COLLATE NOCASE').get<{ id: string }>(name)
+          if (!a) { a = { id: uid() }; db.prepare('INSERT INTO authors(id, display_name) VALUES (?, ?)').run(a.id, name) }
+          db.prepare('INSERT OR IGNORE INTO song_authors(song_id, author_id, position) VALUES (?, ?, ?)').run(id, a.id, i)
+        })
+        db.prepare('DELETE FROM songs_fts WHERE song_id = ?').run(id)
+        db.prepare('INSERT INTO songs_fts(song_id, title, alternate_title, lyrics, authors) VALUES (?, ?, ?, ?, ?)')
+          .run(id, title, input.alternateTitle, input.verses.map((v) => v.text).join('\n'), input.authors.join(' '))
+      })
+      return songs.get(id)
+    },
+    delete(ids: string[]): void {
+      db.tx(() => ids.forEach((id) => {
+        db.prepare('DELETE FROM songs WHERE id = ?').run(id)
+        db.prepare('DELETE FROM songs_fts WHERE song_id = ?').run(id)
+      }))
+    },
+    clone(id: string): Song {
+      const s = songs.get(id)
+      return songs.save({ ...s, id: undefined, title: `${s.title} <copy>` })
+    },
+    count: (): number => db.prepare('SELECT COUNT(*) AS n FROM songs').get<{ n: number }>()!.n,
+    logUsage(songId: string, title: string): void {
+      db.prepare('INSERT INTO song_usage(id, song_id, title, used_at) VALUES (?, ?, ?, ?)').run(uid(), songId, title, now())
+    }
+  }
+
+  // ---------------- bibles ----------------
+  const rowToBible = (r: any): BibleInfo => ({ id: r.id, name: r.name, abbreviation: r.abbreviation, language: r.language, copyright: r.copyright })
+  const bibles = {
+    list: (): BibleInfo[] => db.prepare('SELECT * FROM bibles ORDER BY name COLLATE NOCASE').all().map(rowToBible),
+    get(id: string): BibleInfo {
+      const r = db.prepare('SELECT * FROM bibles WHERE id = ?').get(id)
+      if (!r) throw new UserError('That Bible is not installed.')
+      return rowToBible(r)
+    },
+    importBundle(b: BibleBundle, onProgress?: (pct: number) => void): BibleInfo {
+      const exists = db.prepare('SELECT id FROM bibles WHERE name = ? COLLATE NOCASE').get(b.name)
+      if (exists) throw new UserError(`A Bible called "${b.name}" is already installed.`)
+      if (!b.books?.length) throw new UserError('No books were found in that file.')
+      const id = uid()
+      db.tx(() => {
+        db.prepare('INSERT INTO bibles(id, name, abbreviation, language, copyright, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(id, b.name, b.abbreviation, b.language, b.copyright, now())
+        const insBook = db.prepare('INSERT INTO bible_books(bible_id, book_ref, name, chapters) VALUES (?, ?, ?, ?)')
+        const insVerse = db.prepare('INSERT OR REPLACE INTO bible_verses(bible_id, book_ref, chapter, verse, text) VALUES (?, ?, ?, ?, ?)')
+        const insFts = db.prepare('INSERT INTO bible_fts(text, bible_id, book_ref, chapter, verse) VALUES (?, ?, ?, ?, ?)')
+        b.books.forEach((book, bi) => {
+          if (book.ref < 1 || book.ref > 66) return
+          insBook.run(id, book.ref, book.name || bookName(book.ref, b.language), book.chapters.length)
+          book.chapters.forEach((verses, ci) => verses.forEach((text, vi) => {
+            if (!text) return
+            insVerse.run(id, book.ref, ci + 1, vi + 1, text)
+            insFts.run(text, id, book.ref, ci + 1, vi + 1)
+          }))
+          onProgress?.(Math.round(((bi + 1) / b.books.length) * 100))
+        })
+      })
+      return bibles.get(id)
+    },
+    delete(id: string): void {
+      db.tx(() => {
+        db.prepare('DELETE FROM bible_fts WHERE bible_id = ?').run(id)
+        db.prepare('DELETE FROM bibles WHERE id = ?').run(id)
+      })
+    },
+    verseCount: (id: string, book: number, chapter: number): number =>
+      db.prepare('SELECT MAX(verse) AS n FROM bible_verses WHERE bible_id = ? AND book_ref = ? AND chapter = ?').get<{ n: number | null }>(id, book, chapter)?.n ?? 0,
+    /** Verses for a reference; whole chapter when no verse given. Throws a friendly error if out of range. */
+    lookup(id: string, ref: ScriptureRef, secondId?: string | null): VerseRange {
+      const bible = bibles.get(id)
+      const max = bibles.verseCount(id, ref.book, ref.chapter)
+      if (!max) throw new UserError(`${bookName(ref.book, bible.language)} ${ref.chapter} is not in ${bible.abbreviation}.`)
+      const from = ref.verseFrom ?? 1
+      const to = Math.min(ref.verseTo ?? (ref.verseFrom ?? max), max)
+      if (from > max) throw new UserError(`${bookName(ref.book, bible.language)} ${ref.chapter} only has ${max} verses.`)
+      const fetch = (bid: string) => db.prepare('SELECT book_ref AS book, chapter, verse, text FROM bible_verses WHERE bible_id = ? AND book_ref = ? AND chapter = ? AND verse BETWEEN ? AND ? ORDER BY verse')
+        .all<VerseText>(bid, ref.book, ref.chapter, from, to)
+      const fixed: ScriptureRef = { ...ref, verseFrom: from, verseTo: to !== from ? to : undefined }
+      const range: VerseRange = { bible, ref: fixed, label: formatRef(fixed, bible.language), verses: fetch(id) }
+      if (secondId && secondId !== id) {
+        try { range.second = { bible: bibles.get(secondId), verses: fetch(secondId) } } catch { /* second Bible removed: show single */ }
+      }
+      return range
+    },
+    searchText(id: string, q: string, mode: 'all' | 'any' = 'all', limit = 200): { ref: ScriptureRef; label: string; text: string }[] {
+      const fq = ftsQuery(q, ['text'], mode === 'any')
+      if (!fq) return []
+      const bible = bibles.get(id)
+      return db.prepare('SELECT text, book_ref, chapter, verse FROM bible_fts WHERE bible_fts MATCH ? AND bible_id = ? ORDER BY book_ref, chapter, verse LIMIT ?')
+        .all<any>(fq, id, limit)
+        .map((r) => {
+          const ref = { book: Number(r.book_ref), chapter: Number(r.chapter), verseFrom: Number(r.verse) }
+          return { ref, label: formatRef(ref, bible.language), text: r.text }
+        })
+    },
+    chapterCount: (id: string, book: number): number =>
+      db.prepare('SELECT chapters FROM bible_books WHERE bible_id = ? AND book_ref = ?').get<{ chapters: number }>(id, book)?.chapters ?? BOOKS[book - 1]?.chapters ?? 0
+  }
+
+  // ---------------- custom slides ----------------
+  const rowToCustom = (r: any): CustomSlideSet => ({ id: r.id, title: r.title, slides: JSON.parse(r.slides), credits: r.credits, themeId: r.theme_id })
+  const custom = {
+    list: (q = ''): CustomSlideSet[] =>
+      db.prepare("SELECT * FROM custom_slides WHERE title LIKE ? ESCAPE '\\' ORDER BY title COLLATE NOCASE").all(`%${q.replace(/[%_\\]/g, '\\$&')}%`).map(rowToCustom),
+    get(id: string): CustomSlideSet {
+      const r = db.prepare('SELECT * FROM custom_slides WHERE id = ?').get(id)
+      if (!r) throw new UserError('Those slides no longer exist.')
+      return rowToCustom(r)
+    },
+    save(c: Omit<CustomSlideSet, 'id'> & { id?: string }): CustomSlideSet {
+      if (!c.title.trim()) throw new UserError('Give the slides a title.')
+      const slides = c.slides.map((s) => s.trim()).filter(Boolean)
+      if (!slides.length) throw new UserError('Add at least one slide.')
+      const id = c.id ?? uid()
+      const ts = now()
+      db.prepare(`INSERT INTO custom_slides(id, title, slides, credits, theme_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET title=excluded.title, slides=excluded.slides, credits=excluded.credits, theme_id=excluded.theme_id, updated_at=excluded.updated_at`)
+        .run(id, c.title.trim(), JSON.stringify(slides), c.credits.trim(), c.themeId, ts, ts)
+      return custom.get(id)
+    },
+    delete: (ids: string[]) => db.tx(() => ids.forEach((id) => db.prepare('DELETE FROM custom_slides WHERE id = ?').run(id)))
+  }
+
+  // ---------------- services ----------------
+  const services = {
+    list: (): ServiceSummary[] =>
+      db.prepare(`SELECT s.id, s.name, s.service_date, s.updated_at, (SELECT COUNT(*) FROM service_items i WHERE i.service_id = s.id) AS n
+        FROM services s ORDER BY s.updated_at DESC LIMIT 100`).all<any>()
+        .map((r) => ({ id: r.id, name: r.name, serviceDate: r.service_date, updatedAt: r.updated_at, itemCount: Number(r.n) })),
+    get(id: string): Service {
+      const s = db.prepare('SELECT * FROM services WHERE id = ?').get<any>(id)
+      if (!s) throw new UserError('That service no longer exists.')
+      const items = db.prepare('SELECT * FROM service_items WHERE service_id = ? ORDER BY position').all<any>(id).map((r): ServiceItem => ({
+        id: r.id, kind: r.kind, refId: r.ref_id, title: r.title, notes: r.notes, themeId: r.theme_id, payload: JSON.parse(r.payload)
+      }))
+      return { id: s.id, name: s.name, serviceDate: s.service_date, themeId: s.theme_id, items }
+    },
+    save(svc: Service): Service {
+      const name = svc.name.trim() || 'Untitled service'
+      const ts = now()
+      db.tx(() => {
+        db.prepare(`INSERT INTO services(id, name, service_date, theme_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET name=excluded.name, service_date=excluded.service_date, theme_id=excluded.theme_id, updated_at=excluded.updated_at`)
+          .run(svc.id, name, svc.serviceDate, svc.themeId, ts, ts)
+        db.prepare('DELETE FROM service_items WHERE service_id = ?').run(svc.id)
+        const ins = db.prepare('INSERT INTO service_items(id, service_id, position, kind, ref_id, title, notes, theme_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        svc.items.forEach((it, i) => ins.run(it.id, svc.id, i, it.kind, it.refId, it.title, it.notes, it.themeId, JSON.stringify(it.payload)))
+      })
+      return services.get(svc.id)
+    },
+    delete: (id: string) => db.prepare('DELETE FROM services WHERE id = ?').run(id)
+  }
+
+  // ---------------- alerts & detections ----------------
+  const alerts = {
+    list: () => db.prepare('SELECT id, text FROM saved_alerts ORDER BY created_at').all<{ id: string; text: string }>(),
+    save: (text: string) => {
+      if (!text.trim()) throw new UserError('Type the alert first.')
+      const id = uid()
+      db.prepare('INSERT INTO saved_alerts(id, text, created_at) VALUES (?, ?, ?)').run(id, text.trim(), now())
+      return { id, text: text.trim() }
+    },
+    delete: (id: string) => db.prepare('DELETE FROM saved_alerts WHERE id = ?').run(id)
+  }
+  const detections = {
+    log(d: Detection, serviceId: string | null): void {
+      db.prepare(`INSERT OR IGNORE INTO detections(id, service_id, spoken_text, language, book_ref, chapter, verse_from, verse_to, confidence, detected_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(d.id, serviceId, d.phrase, d.language, d.book, d.chapter, d.verseFrom ?? null, d.verseTo ?? null, d.confidence, new Date(d.at).toISOString())
+    },
+    setAction: (id: string, action: 'previewed' | 'live' | 'added' | 'dismissed') =>
+      db.prepare('UPDATE detections SET action = ? WHERE id = ?').run(action, id)
+  }
+
+  return { settings, themes, songs, bibles, custom, services, alerts, detections }
+}
+
+export type Repos = ReturnType<typeof createRepos>
