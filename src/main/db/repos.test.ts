@@ -19,17 +19,21 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.themes.list().length).toBeGreaterThanOrEqual(4)
     expect(r.settings.get().globalThemeId).toBeTruthy()
     expect(r.songs.count()).toBe(4)
-    const langs = r.bibles.list().map((b) => b.language).sort()
-    expect(langs).toEqual(['en', 'fr'])
+    expect(r.bibles.list().map((b) => b.abbreviation).sort()).toEqual(['BSB', 'DBY', 'KJV', 'LSG'])
+    const s = r.settings.get()
+    const abbr = (id: string | null) => r.bibles.list().find((b) => b.id === id)?.abbreviation
+    // Louis Segond + Berean Standard Bible, shown together
+    expect([abbr(s.defaultBibleId), abbr(s.secondBibleId), abbr(s.detect.bibleFr), abbr(s.detect.bibleEn), s.dualLanguage]).toEqual(['LSG', 'BSB', 'LSG', 'BSB', true])
   })
 
   it('looks up John 3:16 in English and French', () => {
     const s = r.settings.get()
     const ref = parseTypedReference('John 3:16')!
     const en = r.bibles.lookup(s.detect.bibleEn!, ref)
-    expect(en.verses[0].text).toMatch(/God so loved the world/)
-    const fr = r.bibles.lookup(s.detect.bibleFr!, ref)
-    expect(fr.verses[0].text).toMatch(/Dieu a tant aimé le monde/)
+    expect(en.verses[0].text).toMatch(/one and only Son/)
+    const fr = r.bibles.lookup(s.detect.bibleFr!, ref, s.detect.bibleEn)
+    expect(fr.verses[0].text).toMatch(/Dieu a tant aimé le monde qu'il a donné son Fils unique/)
+    expect(fr.second?.verses[0].text).toMatch(/one and only Son/)
     expect(fr.label).toBe('Jean 3:16')
   })
 

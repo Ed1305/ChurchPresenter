@@ -197,14 +197,14 @@ class Engine {
     const found = this.detector.feed(text, lang)
     for (const d of found) {
       const s = useStore.getState().settings!
-      const bibleId = (d.language === 'fr' ? s.detect.bibleFr ?? s.detect.bibleEn : s.detect.bibleEn ?? s.detect.bibleFr) ?? s.defaultBibleId
+      const { bibleId, secondId } = pairFor(d.language, s)
       if (!bibleId) continue
       let range: VerseRange
       try {
-        range = await call<VerseRange>('bibles.lookup', bibleId, { book: d.book, chapter: d.chapter, verseFrom: d.verseFrom, verseTo: d.verseTo })
+        range = await call<VerseRange>('bibles.lookup', bibleId, { book: d.book, chapter: d.chapter, verseFrom: d.verseFrom, verseTo: d.verseTo }, secondId)
       } catch { continue } // e.g. "John 3:99" mis-heard: no such verse, drop it
       const card: DetectionCard = {
-        ...d, bibleId, label: `${range.label} (${range.bible.abbreviation})`,
+        ...d, bibleId, secondId, label: `${range.label} (${range.bible.abbreviation}${range.second ? ` + ${range.second.bible.abbreviation}` : ''})`,
         text: range.verses.map((v) => v.text).join(' '), status: 'new'
       }
       useStore.getState().pushDetection(card)
@@ -228,7 +228,7 @@ class Engine {
   /** Preview / live / add a detected verse (also used by the card buttons). */
   async act(card: DetectionCard, action: 'preview' | 'live' | 'add', range?: VerseRange) {
     const s = useStore.getState().settings!
-    const r = range ?? await call<VerseRange>('bibles.lookup', card.bibleId, { book: card.book, chapter: card.chapter, verseFrom: card.verseFrom, verseTo: card.verseTo }, s.secondBibleId)
+    const r = range ?? await call<VerseRange>('bibles.lookup', card.bibleId, { book: card.book, chapter: card.chapter, verseFrom: card.verseFrom, verseTo: card.verseTo }, card.secondId ?? null)
     const item = bibleItem(r, s)
     if (action === 'add') useStore.getState().addItem(item, true)
     else await call(action === 'live' ? 'live.goLive' : 'live.preview', item, 0)
@@ -251,6 +251,18 @@ class Engine {
   }
 
   describe(card: DetectionCard) { return formatRef(card, card.language) }
+}
+
+/**
+ * Which Bible(s) to show for a detected verse: the language that was spoken first, and the
+ * other language underneath when "both languages" is on (Louis Segond + Berean Standard Bible).
+ */
+export function pairFor(lang: SpeechLang, s: Settings): { bibleId: string | null; secondId: string | null } {
+  const fr = s.detect.bibleFr ?? null
+  const en = s.detect.bibleEn ?? null
+  const bibleId = (lang === 'fr' ? fr ?? en : en ?? fr) ?? s.defaultBibleId
+  const other = lang === 'fr' ? en : fr
+  return { bibleId, secondId: s.dualLanguage && other && other !== bibleId ? other : null }
 }
 
 export const detectEngine = new Engine()

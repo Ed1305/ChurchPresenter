@@ -77,7 +77,15 @@ Nothing is recorded. Only the matched reference is kept in the history.
 
 ## Bibles
 
-The KJV (1769) and the French J.N. Darby (1885) are included because both are public domain. To add another Bible, such as Louis Segond 1910 (also public domain), use **Bible ▸ Add a Bible** with an OSIS, Zefania, OpenSong or CSV file. The first French Bible you add becomes the one verse detection uses for French unless you change it in Listening settings.
+Included and installed on first start:
+
+- **Louis Segond 1910 (LSG)**: French, public domain. The default French Bible.
+- **Berean Standard Bible (BSB)**: modern English in the same plain, professional style as the CSB and NIV. Its publishers placed it in the public domain in 2023. The default English Bible.
+- King James Version (KJV) and J.N. Darby French (DBY), also public domain, if you want them.
+
+**Both languages together.** Every scripture shows in both versions: the one that was spoken or searched on top, the other underneath in italics. A verse the preacher says in French appears as LSG + BSB; one said in English appears as BSB + LSG. Turn this off in Settings ▸ General ▸ "Show every scripture in both languages". In the Bible tab, picking LSG or BSB pairs it with the other automatically.
+
+**About the Christian Standard Bible (CSB).** The CSB is copyrighted by Holman Bible Publishers, so it can't be included. If your church wants it, get a licensed file and add it with **Bible ▸ Add a Bible** (OSIS, Zefania, OpenSong, Beblia XML or CSV). Then pick it as the English Bible in Settings ▸ Listening. Check Holman's terms for projecting in services and streaming.
 
 ## Development
 

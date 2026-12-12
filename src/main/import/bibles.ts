@@ -4,7 +4,7 @@ import { BOOKS, normalize } from '@shared/books'
 import { ordinalValue } from '@shared/numbers'
 import type { BibleBundle } from '../db/repos'
 
-export type BibleFormat = 'osis' | 'zefania' | 'opensong' | 'csv' | 'bundle'
+export type BibleFormat = 'osis' | 'zefania' | 'opensong' | 'beblia' | 'csv' | 'bundle'
 
 export interface ParsedBible {
   bundle: BibleBundle
@@ -240,10 +240,31 @@ export function parseCsvBible(booksCsv: string, versesCsv: string): ParsedBible 
   return finish(emptyBundle({}), chapters, names, warnings)
 }
 
+// ---------------- Beblia XML (<bible translation="…"><book number><chapter number><verse number>) ----------------
+export function parseBeblia(xml: string): ParsedBible {
+  const root = xml.match(/<bible\b[^>]*>/i)?.[0] ?? ''
+  const title = attr(root, 'translation') ?? ''
+  const lang = /^\s*french|francais|français/i.test(title) ? 'fr' : /^\s*english/i.test(title) ? 'en' : 'other'
+  // "French (La Sainte Bible par Louis Segond 1910)" -> "La Sainte Bible par Louis Segond 1910"
+  const name = title.match(/\(([^)]+)\)/)?.[1] ?? title
+  const bundle = emptyBundle({ name: name || undefined, language: lang, copyright: /public domain/i.test(attr(root, 'status') ?? '') ? 'Public domain' : '' })
+  const chapters = new Map<number, string[][]>()
+  for (const b of xml.matchAll(/<book\b([^>]*)>([\s\S]*?)<\/book>/gi)) {
+    const ref = Number(attr(b[1], 'number'))
+    if (!(ref >= 1 && ref <= 66)) continue
+    for (const c of b[2].matchAll(/<chapter\b([^>]*)>([\s\S]*?)<\/chapter>/gi)) {
+      const cn = Number(attr(c[1], 'number'))
+      for (const v of c[2].matchAll(/<verse\b([^>]*)>([\s\S]*?)<\/verse>/gi)) put(chapters, ref, cn, Number(attr(v[1], 'number')), cleanXml(v[2]))
+    }
+  }
+  return finish(bundle, chapters, new Map(), [])
+}
+
 /** Guess the format from the file contents (used to pre-select the choice in the dialog). */
 export function sniffFormat(head: string): BibleFormat | null {
   if (/<osis\b/i.test(head)) return 'osis'
   if (/<XMLBIBLE\b/i.test(head)) return 'zefania'
   if (/<bible\b/i.test(head) && /<b\s+n=/i.test(head)) return 'opensong'
+  if (/<bible\b[^>]*translation=/i.test(head) || (/<bible\b/i.test(head) && /<book\s+number=/i.test(head))) return 'beblia'
   return null
 }

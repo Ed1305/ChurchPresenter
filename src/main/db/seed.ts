@@ -50,24 +50,43 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
   repos.themes.ensureBuiltins()
   if (repos.songs.count() === 0) SONGS.forEach((s) => repos.songs.save(s))
 
-  if (repos.bibles.list().length === 0 && existsSync(biblesDir)) {
-    for (const f of readdirSync(biblesDir).filter((n) => n.endsWith('.json.gz'))) {
+  // install bundled Bibles that were never installed on this computer (Louis Segond and the
+  // Berean Standard Bible first, so they are the defaults)
+  if (existsSync(biblesDir)) {
+    const order = ['lsg', 'bsb', 'kjv', 'darby-fr']
+    const files = readdirSync(biblesDir).filter((n) => n.endsWith('.json.gz'))
+      .sort((a, b) => (order.indexOf(a.replace('.json.gz', '')) + 99) % 99 - (order.indexOf(b.replace('.json.gz', '')) + 99) % 99)
+    const done = new Set(repos.settings.get().bundledInstalled)
+    const installed = new Set(repos.bibles.list().map((b) => b.name.toLowerCase()))
+    for (const f of files) {
+      if (done.has(f)) continue
       try {
         const bundle = JSON.parse(gunzipSync(readFileSync(join(biblesDir, f))).toString('utf8')) as BibleBundle
-        const t0 = Date.now()
-        repos.bibles.importBundle(bundle)
-        log(`[seed] installed ${bundle.abbreviation} in ${Date.now() - t0} ms`)
+        if (!installed.has(bundle.name.toLowerCase())) {
+          const t0 = Date.now()
+          repos.bibles.importBundle(bundle)
+          log(`[seed] installed ${bundle.abbreviation} in ${Date.now() - t0} ms`)
+        }
+        done.add(f)
+        repos.settings.set({ bundledInstalled: [...done] })
       } catch (e) {
         log(`[seed] could not install ${f}: ${(e as Error).message}`)
       }
     }
+  }
+
+  // defaults v2: Louis Segond for French, Berean Standard Bible for English, both shown together
+  const s = repos.settings.get()
+  if (s.bibleDefaultsVersion < 2) {
     const list = repos.bibles.list()
-    const en = list.find((b) => b.language === 'en')
-    const fr = list.find((b) => b.language === 'fr')
-    const s = repos.settings.get()
+    const lsg = list.find((b) => b.abbreviation === 'LSG') ?? list.find((b) => b.language === 'fr')
+    const bsb = list.find((b) => b.abbreviation === 'BSB') ?? list.find((b) => b.language === 'en')
     repos.settings.set({
-      defaultBibleId: s.defaultBibleId ?? en?.id ?? list[0]?.id ?? null,
-      detect: { ...s.detect, bibleEn: s.detect.bibleEn ?? en?.id ?? null, bibleFr: s.detect.bibleFr ?? fr?.id ?? null }
+      bibleDefaultsVersion: 2,
+      dualLanguage: true,
+      defaultBibleId: lsg?.id ?? bsb?.id ?? s.defaultBibleId,
+      secondBibleId: lsg && bsb ? bsb.id : s.secondBibleId,
+      detect: { ...s.detect, bibleFr: lsg?.id ?? s.detect.bibleFr, bibleEn: bsb?.id ?? s.detect.bibleEn }
     })
   }
 }

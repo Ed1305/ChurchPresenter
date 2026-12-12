@@ -66,7 +66,13 @@ export function LibraryBible() {
   return (
     <>
       <div className="toolbar">
-        <select className="select grow" aria-label="Bible version" value={bibleId} onChange={(e) => attempt(() => updateSettings({ defaultBibleId: e.target.value }))}>
+        <select className="select grow" aria-label="Bible version" value={bibleId} onChange={(e) => attempt(() => {
+          // with both languages on, choosing the French Bible pairs it with the English one and vice versa
+          const pick = bibles.find((b) => b.id === e.target.value)
+          const s = useStore.getState().settings!
+          const partner = !s.dualLanguage || !pick ? null : pick.language === 'fr' ? s.detect.bibleEn : pick.language === 'en' ? s.detect.bibleFr : null
+          return updateSettings({ defaultBibleId: e.target.value, ...(partner && partner !== pick?.id ? { secondBibleId: partner } : {}) })
+        })}>
           {bibles.map((b) => <option key={b.id} value={b.id}>{b.abbreviation} · {b.name}</option>)}
         </select>
         <select className="select grow" aria-label="Second version" value={secondId} onChange={(e) => attempt(() => updateSettings({ secondBibleId: e.target.value || null }))}>
@@ -121,7 +127,8 @@ export function LibraryBible() {
               {range.verses.map((v) => (
                 <li key={v.verse} className="list-row" onDoubleClick={() => sendBible(range, 'live')}>
                   <span className="chip">{v.verse}</span>
-                  <span className="grow">{v.text}</span>
+                  <span className="grow">{v.text}
+                    {range.second && <span className="row-sub" style={{ display: 'block', fontStyle: 'italic' }}>{range.second.verses.find((x) => x.verse === v.verse)?.text}</span>}</span>
                 </li>
               ))}
             </ul>

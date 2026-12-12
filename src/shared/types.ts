@@ -139,6 +139,11 @@ export interface Settings {
   showVerseNumbers: boolean
   defaultBibleId: string | null
   secondBibleId: string | null
+  /** show scripture in both languages: the spoken/searched one first, the other underneath */
+  dualLanguage: boolean
+  /** bundled Bibles already installed once (so a Bible you remove is not put back) */
+  bundledInstalled: string[]
+  bibleDefaultsVersion: number
   ccliLicence: string
   alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom'; scroll: boolean }
   mediaAutoplay: boolean

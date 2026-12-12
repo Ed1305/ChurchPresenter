@@ -7,7 +7,7 @@ import { setCustomTags } from '@shared/tags'
 useStoreSubscribe()
 
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
-export interface DetectionCard extends Detection { text: string; label: string; bibleId: string; status: 'new' | 'previewed' | 'live' | 'added' | 'dismissed' }
+export interface DetectionCard extends Detection { text: string; label: string; bibleId: string; secondId?: string | null; status: 'new' | 'previewed' | 'live' | 'added' | 'dismissed' }
 
 const newService = (): Service => ({
   id: crypto.randomUUID(),

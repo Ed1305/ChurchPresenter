@@ -5,11 +5,12 @@ import { call } from '../api'
 import { Modal } from '../components/Modal'
 import { useStore } from '../store'
 
-type Format = 'osis' | 'zefania' | 'opensong' | 'csv' | 'bundle'
+type Format = 'osis' | 'zefania' | 'opensong' | 'beblia' | 'csv' | 'bundle'
 const FORMATS: { id: Format; label: string; hint: string }[] = [
   { id: 'osis', label: 'OSIS (.xml)', hint: 'The most common format. Sword modules can be converted with mod2osis.' },
   { id: 'zefania', label: 'Zefania (.xml)', hint: 'Unzip the download first, then pick the .xml file.' },
   { id: 'opensong', label: 'OpenSong', hint: 'Files from the OpenSong Bibles folder (they often have no extension).' },
+  { id: 'beblia', label: 'Beblia XML (.xml)', hint: 'XML Bibles from beblia.com / the Holy-Bible-XML-Format collection.' },
   { id: 'csv', label: 'CSV (two files)', hint: 'Select the books file and the verses file together (Ctrl+click).' },
   { id: 'bundle', label: 'ChurchPresenter (.json.gz)', hint: 'A Bible exported from another ChurchPresenter.' }
 ]

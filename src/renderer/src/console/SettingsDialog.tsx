@@ -77,6 +77,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
               <input className="input" defaultValue={s.ccliLicence} onBlur={(e) => save({ ccliLicence: e.target.value.trim() })} /></label>
           </div>
           <label className="row"><input type="checkbox" checked={s.unblankOnGoLive} onChange={(e) => save({ unblankOnGoLive: e.target.checked })} /> Un-blank the screen when a new item goes live</label>
+          <label className="row"><input type="checkbox" checked={s.dualLanguage} onChange={(e) => save({ dualLanguage: e.target.checked })} /> Show every scripture in both languages (French and English)</label>
           <label className="row"><input type="checkbox" checked={s.showVerseNumbers} onChange={(e) => save({ showVerseNumbers: e.target.checked })} /> Show verse numbers on Bible slides</label>
           <UsageReport />
           <label className="row"><input type="checkbox" checked={s.mediaAutoplay} onChange={(e) => save({ mediaAutoplay: e.target.checked })} /> Start audio and video as soon as they go live</label>

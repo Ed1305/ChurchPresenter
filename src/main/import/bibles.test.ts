@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookRefFromName, parseCsvBible, parseOsis, parseOpenSong, parseZefania, sniffFormat } from './bibles'
+import { bookRefFromName, parseBeblia, parseCsvBible, parseOsis, parseOpenSong, parseZefania, sniffFormat } from './bibles'
 
 const OSIS_CONTAINER = `<?xml version="1.0"?><osis><osisText osisIDWork="LSG" xml:lang="fr"><header><work osisWork="LSG"><title>Louis Segond 1910</title><language>fr</language><rights>Domaine public</rights></work></header>
 <div type="book" osisID="John"><chapter osisID="John.3"><verse osisID="John.3.16">Car Dieu a tant aimé le monde<note type="x">footnote</note> qu&apos;il a donné son Fils unique,</verse>
@@ -54,6 +54,14 @@ describe('Bible importers', () => {
     expect(bookRefFromName('3 John')).toBe(64)
     expect(bookRefFromName('Ésaïe')).toBe(23)
     expect(bookRefFromName('Tobit')).toBeNull()
+  })
+  it('reads Beblia XML', () => {
+    const x = `\uFEFF<?xml version="1.0"?><bible translation="French (La Sainte Bible par Louis Segond 1910)" status="Public Domain"><testament name="New"><book number="43"><chapter number="3"><verse number="16">Car Dieu a tant aimé le monde qu&apos;il a donné son Fils unique,</verse></chapter></book></testament></bible>`
+    const r = parseBeblia(x)
+    expect(r.bundle.name).toBe('La Sainte Bible par Louis Segond 1910')
+    expect(r.bundle.language).toBe('fr')
+    expect(r.bundle.books[0].chapters[2][15]).toBe("Car Dieu a tant aimé le monde qu'il a donné son Fils unique,")
+    expect(sniffFormat(x)).toBe('beblia')
   })
   it('sniffs formats', () => {
     expect(sniffFormat(OSIS_CONTAINER)).toBe('osis')

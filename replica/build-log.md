@@ -72,6 +72,14 @@ On Garden's Windows PC (computer use): `npm install`, 88 tests and the build pas
 
 Found on Windows: npm 11 blocks install scripts by default, so Electron never downloaded. `win-setup.cmd` now runs Electron's installer and the native rebuild explicitly.
 
+## Round 4 (2026-12-13): Louis Segond + Berean Standard Bible, both versions on every scripture
+
+- Bundled **LSG 1910** (from the Beblia XML collection, public domain) and the **BSB** (public domain since 2023). Same 31,102-verse numbering, so verses always pair.
+- Garden asked for the CSB. It's copyrighted (Holman), so it isn't bundled; the BSB is the closest public-domain match in style. A licensed CSB file can be imported.
+- `dualLanguage` (default on): detection shows the spoken language first with the other underneath; the Bible tab pairs LSG and BSB; the footer credits both.
+- Upgrade path: bundled Bibles never installed on a computer are installed on next start; defaults move to LSG + BSB once (`bibleDefaultsVersion` 2). Checked on a fresh profile and on an old one that had only KJV and DBY.
+- New importer: Beblia XML. 96 tests.
+
 Bigger than it looked:
 - **French numbers.** “trois seize” is two numbers but “soixante seize” is one (76), and “un verset” is an article, not the number 1. The number parser decides where one number ends and the next begins; tested both ways.
 - **Electron and unsaved changes.** A web-style “are you sure?” on close blocks the window silently in Electron. The main process now shows a real Windows dialog.

@@ -145,8 +145,9 @@ export function autoSplit(text: string, opts: { maxLines?: number; maxChars?: nu
 
 export function bibleFooter(range: VerseRange): string[] {
   const lines = [`${formatRef(range.ref, range.bible.language)} (${range.bible.abbreviation})`]
-  if (range.second) lines[0] += ` / ${range.second.bible.abbreviation}`
-  if (range.bible.copyright) lines.push(range.bible.copyright)
+  if (range.second) lines[0] += ` / ${formatRef(range.ref, range.second.bible.language)} (${range.second.bible.abbreviation})`
+  const rights = [range.bible.copyright, range.second?.bible.copyright].filter((c): c is string => !!c && c.trim().length > 0)
+  if (rights.length) lines.push([...new Set(rights)].join(' · '))
   return lines
 }
 

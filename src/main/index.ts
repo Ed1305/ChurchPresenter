@@ -12,7 +12,7 @@ import { createApi } from './ipc'
 import { LiveController } from './live'
 import { DeepgramStream } from './speech/deepgram'
 import { LanServer } from './lan'
-import { ImportError, parseCsvBible, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type ParsedBible } from './import/bibles'
+import { ImportError, parseBeblia, parseCsvBible, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type ParsedBible } from './import/bibles'
 import { UserError, type BibleBundle } from './db/repos'
 import { parseSongFile } from './import/songs'
 import type { Service } from '@shared/types'
@@ -141,10 +141,10 @@ app.whenReady().then(() => {
         // the books file is the shorter one
         r = a.length <= b.length ? parseCsvBible(a, b) : parseCsvBible(b, a)
       } else {
-        const xml = text(paths[0])
+        const xml = text(paths[0]).replace(/^\uFEFF/, '')
         const sniffed = sniffFormat(xml.slice(0, 4000))
         const fmt = sniffed && sniffed !== format ? sniffed : format
-        r = fmt === 'osis' ? parseOsis(xml) : fmt === 'zefania' ? parseZefania(xml) : parseOpenSong(xml)
+        r = fmt === 'osis' ? parseOsis(xml) : fmt === 'zefania' ? parseZefania(xml) : fmt === 'beblia' ? parseBeblia(xml) : parseOpenSong(xml)
       }
     } catch (e) {
       if (e instanceof UserError) throw e
