@@ -75,7 +75,7 @@ export class LiveController {
       blank: s.unblankOnGoLive && changedItem ? 'none' : this.state.blank,
       serviceItemId: this.service.items.some((i) => i.id === item.id) ? item.id : null,
       media: changedItem || item.kind === 'media'
-        ? { playing: item.kind === 'media' && s.mediaAutoplay, position: 0, at: Date.now(), duration: 0 }
+        ? { playing: (item.kind === 'media' || !!item.payload.backgroundAudio) && s.mediaAutoplay, position: item.payload.startAt ?? 0, at: Date.now(), duration: 0 }
         : this.state.media
     }
     if (changedItem && item.kind === 'song' && item.refId) {
@@ -161,7 +161,8 @@ export class LiveController {
   }
 
   mediaPlay(): LiveState {
-    if (this.state.live.item?.kind !== 'media') return this.state
+    const it = this.state.live.item
+    if (it?.kind !== 'media' && !it?.payload.backgroundAudio) return this.state
     this.state = { ...this.state, media: { ...this.state.media, playing: true, position: this.mediaPosition(), at: Date.now() } }
     return this.push()
   }

@@ -26,11 +26,13 @@ interface Props {
   /** live transport for audio/video items; without it media shows paused at the start */
   media?: LiveState['media']
   muted?: boolean
+  /** a song's backing track (plays, invisible, with the same transport) */
+  backgroundAudio?: string
   /** called with the file length when known, and when playback reaches the end */
   onMediaReport?(duration: number, ended: boolean): void
 }
 
-export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label, transparent, media, muted = true, onMediaReport }: Props) {
+export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label, transparent, media, muted = true, onMediaReport, backgroundAudio }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
   const t = theme ?? DEFAULT_THEME
@@ -60,6 +62,9 @@ export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, 
         )}
         {showText && slide?.image && (
           <img className="layer" src={mediaUrl(slide.image)} alt="" style={{ objectFit: 'contain', width: '100%', height: '100%' }} />
+        )}
+        {backgroundAudio && !slide?.media && (
+          <MediaLayer key={backgroundAudio} src={{ path: backgroundAudio, kind: 'audio' }} visible={false} media={media} muted={muted} onReport={onMediaReport} />
         )}
         {slide?.media && (
           <MediaLayer key={slide.media.path} src={slide.media} visible={showText} media={media} muted={muted} onReport={onMediaReport} />

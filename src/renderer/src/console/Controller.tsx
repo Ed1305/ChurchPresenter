@@ -37,11 +37,12 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
         <SlideRender outline slide={slides[c?.slide ?? 0] ?? null} footer={item?.payload.footer} theme={isLive ? withBackground(c?.theme ?? null, live?.backgroundOverride ?? null) : c?.theme ?? null}
           blank={isLive ? blank : 'none'} alert={alert} label={isLive ? 'Live output' : 'Preview'}
           media={isLive ? live?.media : undefined}
+          backgroundAudio={isLive ? item?.payload.backgroundAudio : undefined}
           // sound comes from the output screen; with the output closed the console plays it instead
           muted={!isLive || !!live?.displayOpen}
           onMediaReport={isLive ? (d, ended) => { if (!ended || !live?.displayOpen) call('live.mediaReport', d, ended).catch(() => {}) } : undefined} />
       </div>
-      {isLive && item?.kind === 'media' && live && <MediaBar media={live.media} />}
+      {isLive && (item?.kind === 'media' || item?.payload.backgroundAudio) && live && <MediaBar media={live.media} />}
       <div className="toolbar" role="toolbar" aria-label={`${isLive ? 'Live' : 'Preview'} controls`}>
         <button className="btn icon" aria-label="Previous slide" title="Previous slide (Up)" disabled={!item} onClick={() => attempt(() => call('live.prev', which))}><ChevronUp /></button>
         <button className="btn icon" aria-label="Next slide" title="Next slide (Down)" disabled={!item} onClick={() => attempt(() => call('live.next', which))}><ChevronDown /></button>

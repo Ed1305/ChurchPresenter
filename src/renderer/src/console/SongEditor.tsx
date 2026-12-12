@@ -15,6 +15,8 @@ export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
   const [song, setSong] = useState<SongInput>(blank)
   const [authors, setAuthors] = useState('')
   const [topics, setTopics] = useState('')
+  const [tracks, setTracks] = useState<{ id: string; name: string; path: string }[]>([])
+  useEffect(() => { call<{ id: string; name: string; path: string }[]>('media.list', 'audio').then(setTracks).catch(() => {}) }, [])
   const [paste, setPaste] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -122,6 +124,11 @@ export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
           <div className="row"><input className="input grow" placeholder="Songbook" value={song.songbook ?? ''} onChange={(e) => set({ songbook: e.target.value })} />
             <input className="input num-input" placeholder="No." aria-label="Number in songbook" value={song.songbookEntry ?? ''} onChange={(e) => set({ songbookEntry: e.target.value })} /></div></label>
       </div>
+      <label className="field"><span>Backing track (plays when the song goes live; add audio under Slides ▸ Audio/video)</span>
+        <select className="select" value={song.audioPath ?? ''} onChange={(e) => set({ audioPath: e.target.value || null })}>
+          <option value="">None</option>
+          {tracks.map((t) => <option key={t.id} value={t.path}>{t.name}</option>)}
+        </select></label>
       <label className="field"><span>Notes (not shown on screen)</span>
         <textarea className="textarea" rows={2} value={song.comments} onChange={(e) => set({ comments: e.target.value })} /></label>
     </Modal>

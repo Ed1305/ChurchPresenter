@@ -5,7 +5,7 @@ import type { CustomSlideSet, ServiceItem, Settings, Song, VerseRange } from '@s
 export function songItem(song: Song, settings: Settings): ServiceItem {
   return {
     id: crypto.randomUUID(), kind: 'song', refId: song.id, title: displayTitle(song.title), notes: '', themeId: null,
-    payload: { slides: songToSlides(song), footer: songFooter(song, settings.ccliLicence), contentThemeId: song.themeId }
+    payload: { slides: songToSlides(song), footer: songFooter(song, settings.ccliLicence), contentThemeId: song.themeId, ...(song.audioPath ? { backgroundAudio: song.audioPath } : {}) }
   }
 }
 

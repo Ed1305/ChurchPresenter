@@ -52,6 +52,26 @@ Harder than expected (round 2):
 
 Verified (round 2): 88 unit tests; real Electron run plus Chrome as OBS, phone (390 px) and stage clients; Bible import end to end; theme edit and save; pictures live; song import; service file saved, reopened with pictures; PIN screen. Screens in `replica/clone-screens/`. Parity 86.8 / 100, must-haves 30 of 30 (`replica/parity.md`).
 
+## Round 3 (2026-12-13): should-haves, could-haves, and the first run on Garden's PC
+
+| ID | status | notes |
+| --- | --- | --- |
+| S01e audio/video | done | play/pause/seek, start time, sound from the output screen (console plays it when the output is closed) |
+| song backing tracks | done | migration 2 adds `songs.audio_path` |
+| resizable panes | done | dividers, keyboard, double-click resets, remembered |
+| alerts | done | scrolling option |
+| Bible | done | any-word search, edit name/language/copyright |
+| S15 chord view | done | `[G]` chords in lyrics, hidden on screen, transposable on `#/chords`; 3 tests |
+| S16–S20 remote | done | Find (songs, verses: show live or add to the service), Theme |
+| S05 / S13 | done | authors/topics/songbooks manager; custom formatting tags limited to safe inline HTML |
+| S23 / S25 / S26 | done | welcome steps; print or PDF the order of service; CCLI usage CSV |
+| themes | done | export/import `.cptheme` with the background inside |
+| live background | done | any picture as the background until cleared |
+
+On Garden's Windows PC (computer use): `npm install`, 88 tests and the build passed; the app started; both Bibles installed (about 1.5 s each); the Whisper model downloaded and **runs on the graphics card (WebGPU)**; typed French and English phrases produced Romains 8:28 (DBY) and 1 Corinthians 13:4-7 (KJV); a verse went live; the output window opened; **OBS Browser Source added in a new scene "ChurchPresenter" and showed the live verse**. Not yet heard: real speech through the microphone (it was 1 am; the level meter stayed flat).
+
+Found on Windows: npm 11 blocks install scripts by default, so Electron never downloaded. `win-setup.cmd` now runs Electron's installer and the native rebuild explicitly.
+
 Bigger than it looked:
 - **French numbers.** “trois seize” is two numbers but “soixante seize” is one (76), and “un verset” is an article, not the number 1. The number parser decides where one number ends and the next begins; tested both ways.
 - **Electron and unsaved changes.** A web-style “are you sure?” on close blocks the window silently in Electron. The main process now shows a real Windows dialog.

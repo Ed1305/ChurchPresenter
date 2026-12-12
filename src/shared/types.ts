@@ -22,11 +22,13 @@ export interface Song {
   topics: string[]
   songbook: string
   songbookEntry: string
+  /** backing track that plays when the song goes live */
+  audioPath: string | null
   createdAt: string
   updatedAt: string
 }
-export type SongInput = Omit<Song, 'id' | 'createdAt' | 'updatedAt' | 'topics' | 'songbook' | 'songbookEntry'> &
-  { id?: string; topics?: string[]; songbook?: string; songbookEntry?: string }
+export type SongInput = Omit<Song, 'id' | 'createdAt' | 'updatedAt' | 'topics' | 'songbook' | 'songbookEntry' | 'audioPath'> &
+  { id?: string; topics?: string[]; songbook?: string; songbookEntry?: string; audioPath?: string | null }
 export type SongSearchField = 'all' | 'title' | 'lyrics' | 'author' | 'topic' | 'songbook' | 'copyright' | 'ccli' | 'theme'
 export interface SongSummary { id: string; title: string; alternateTitle: string; authors: string; firstLine: string }
 
@@ -85,6 +87,10 @@ export interface ServiceItemPayload {
   mediaPath?: string
   bibleRef?: ScriptureRef
   bibleId?: string
+  /** song backing track, played with the transport like a media item */
+  backgroundAudio?: string
+  /** audio/video: start playing from here (seconds) */
+  startAt?: number
   /** theme chosen on the song / slide set itself (used at "song" theme level) */
   contentThemeId?: string | null
 }

@@ -92,5 +92,8 @@ CREATE INDEX detections_service ON detections(service_id, detected_at);
 CREATE TABLE song_usage (id TEXT PRIMARY KEY, song_id TEXT REFERENCES songs(id) ON DELETE SET NULL, title TEXT NOT NULL, used_at TEXT NOT NULL);
 CREATE INDEX song_usage_time ON song_usage(used_at);
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`,
+  /* 2: background audio linked to a song (a backing track) */ `
+ALTER TABLE songs ADD COLUMN audio_path TEXT;
 `
 ]

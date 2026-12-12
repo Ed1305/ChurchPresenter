@@ -122,7 +122,7 @@ export function createRepos(db: Db) {
   const rowToSong = (r: any): Song => ({
     id: r.id, title: r.title, alternateTitle: r.alternate_title, verses: JSON.parse(r.verses), verseOrder: r.verse_order,
     authors: songAuthors(r.id), copyright: r.copyright, ccliNumber: r.ccli_number, comments: r.comments,
-    themeId: r.theme_id, createdAt: r.created_at, updatedAt: r.updated_at,
+    themeId: r.theme_id, createdAt: r.created_at, updatedAt: r.updated_at, audioPath: r.audio_path ?? null,
     topics: db.prepare('SELECT t.name AS n FROM song_topics st JOIN topics t ON t.id = st.topic_id WHERE st.song_id = ? ORDER BY t.name').all<{ n: string }>(r.id).map((x) => x.n),
     ...(() => {
       const b = db.prepare('SELECT b.name, sb.entry FROM song_songbooks sb JOIN songbooks b ON b.id = sb.songbook_id WHERE sb.song_id = ? LIMIT 1').get<{ name: string; entry: string }>(r.id)
@@ -182,6 +182,7 @@ export function createRepos(db: Db) {
           if (!a) { a = { id: uid() }; db.prepare('INSERT INTO authors(id, display_name) VALUES (?, ?)').run(a.id, name) }
           db.prepare('INSERT OR IGNORE INTO song_authors(song_id, author_id, position) VALUES (?, ?, ?)').run(id, a.id, i)
         })
+        db.prepare('UPDATE songs SET audio_path = ? WHERE id = ?').run(input.audioPath ?? null, id)
         db.prepare('DELETE FROM song_topics WHERE song_id = ?').run(id)
         for (const name of new Set((input.topics ?? []).map((t) => t.trim()).filter(Boolean))) {
           let t = db.prepare('SELECT id FROM topics WHERE name = ? COLLATE NOCASE').get<{ id: string }>(name)

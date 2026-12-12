@@ -1,15 +1,15 @@
-## Parity: 97.7 / 100
+## Parity: 99.0 / 100
 
-features 97.7  (68 counted, must-haves 30 of 30 done)
+features 99.0  (68 counted, must-haves 30 of 30 done)
 
 ## By area, weakest first
 - bibles                        91.2  (8 features)
-- service                       96.0  (11 features)
-- songs                         96.4  (14 features)
 - console                      100.0  (3 features)
+- songs                        100.0  (14 features)
 - custom                       100.0  (1 features)
 - images                       100.0  (2 features)
 - media                        100.0  (2 features)
+- service                      100.0  (11 features)
 - controllers                  100.0  (8 features)
 - display                      100.0  (6 features)
 - themes                       100.0  (5 features)
@@ -21,9 +21,7 @@ features 97.7  (68 counted, must-haves 30 of 30 done)
 - platform                     100.0  (1 features)
 
 ## Missing, in build order
-- [should] service: Rename item / change item theme / media start time, partial  (no media start time)
 - [could] bibles: Lock / save search results, no
-- [could] songs: Linked background audio on a song, no
 - [could] bibles: Bible metadata and custom book names, partial  (name, short name, language, copyright; no custom book names)
 
 ## Left out on purpose (not scored)

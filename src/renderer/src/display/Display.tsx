@@ -34,6 +34,6 @@ export function Display({ obs = false }: { obs?: boolean }) {
   return (
     <SlideRender fullscreen slide={slide} footer={c?.item?.payload.footer} theme={obsTheme ?? withBackground(c?.theme ?? null, live?.backgroundOverride ?? null)}
       blank={live?.blank ?? 'none'} alert={alert} transparent={transparent}
-      media={live?.media} muted={obs} onMediaReport={obs ? undefined : (d, ended) => { call('live.mediaReport', d, ended).catch(() => {}) }} />
+      media={live?.media} muted={obs} backgroundAudio={c?.item?.payload.backgroundAudio} onMediaReport={obs ? undefined : (d, ended) => { call('live.mediaReport', d, ended).catch(() => {}) }} />
   )
 }

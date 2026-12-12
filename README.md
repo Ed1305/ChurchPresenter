@@ -42,7 +42,15 @@ Data (songs, services, settings) lives in `%APPDATA%\ChurchPresenter\churchprese
 - **Themes** at the top of the app: make and edit themes (colours, gradients, pictures or video backgrounds, fonts, outline, shadow, position).
 - **Slides ▸ Pictures:** add announcement graphics; Ctrl-click several to show them as one slideshow.
 - **Songs ▸ import button:** OpenLyrics files (from OpenLP and others), CCLI SongSelect text downloads, or plain text.
-- The download button in Service saves a `.cpservice` file (pictures included) to back up a service or open it on another PC.
+- The download button in Service saves a `.cpservice` file (pictures included) to back up a service or open it on another PC. The printer button prints the order of service or saves it as a PDF.
+- **Slides ▸ Audio/video:** backing tracks and videos. Sound comes out of the output screen's speakers. A song can have its own backing track (song editor).
+- **Chords:** write `[G]Amazing [C]grace` in lyrics. The projector never shows chords; the band opens `http://<media-pc-ip>:4316/#/chords` and can transpose.
+- Drag the dividers between the panes to resize them (double-click resets).
+- Settings ▸ General ▸ Song usage saves a CSV for your CCLI report.
+
+## Starting it on the media PC
+
+Double-click `win-setup.cmd` after every update (installs, tests and builds; output in `setup-log.txt`), then `win-run.cmd` to start the app.
 
 ## OBS, stage screens and the phone remote
 

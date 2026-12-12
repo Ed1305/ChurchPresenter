@@ -11,7 +11,7 @@ Optional split marker inside a verse,songs,should,yes,yes,[---]
 Authors topics songbooks with maintenance dialog,songs,should,yes,yes,
 Per-song theme,songs,should,yes,yes,
 Clone a song,songs,could,yes,yes,
-Linked background audio on a song,songs,could,yes,no,
+Linked background audio on a song,songs,could,yes,yes,backing track picked in the song editor
 Formatting tags in lyrics with defaults and custom tags,songs,should,yes,yes,custom tags limited to safe inline HTML
 Chords in lyrics with transpose on chord view,songs,could,yes,yes,[G] inline chords; #/chords
 Import OpenLyrics / plain text / CCLI SongSelect text,songs,should,yes,yes,with duplicate check
@@ -39,7 +39,7 @@ Add to service by button and drag-drop,service,must,yes,yes,
 Reorder (drag; top/up/down/bottom),service,must,yes,yes,
 Expand item to see slides and go live on a slide,service,must,yes,yes,
 Item notes with badge and hover,service,should,yes,yes,S10; also on stage view
-Rename item / change item theme / media start time,service,should,yes,partial,no media start time
+Rename item / change item theme / media start time,service,should,yes,yes,
 Unsaved-changes prompt,service,must,yes,yes,
 Saved service carries song content (survives missing songs),service,should,yes,yes,import missing songs; items are snapshots
 Default service name with date,service,could,yes,yes,
