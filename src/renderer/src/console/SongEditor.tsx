@@ -78,7 +78,7 @@ export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
 
       {paste !== null && (
         <div className="col">
-          <span className="muted">Paste or type the whole song. Leave a blank line between verses. Start a verse with a line like [C1], Chorus or Refrain to set its type.</span>
+          <span className="muted">Chords can go in square brackets before a word, like [G]Amazing [C]grace. Only the band's chord view shows them. Paste or type the whole song. Leave a blank line between verses. Start a verse with a line like [C1], Chorus or Refrain to set its type.</span>
           <textarea className="textarea" rows={14} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="All lyrics" />
           <div className="row">
             <button className="btn primary" onClick={() => { const v = parseLyricsBlock(paste); if (v.length) set({ verses: v }); setPaste(null) }}>Use this text</button>

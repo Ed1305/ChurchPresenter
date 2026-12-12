@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Copy, Download, FileUp, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { DEFAULT_THEME } from '@shared/theme'
 import type { Area, ThemeData } from '@shared/types'
 import { call } from '../api'
@@ -21,6 +21,7 @@ export function ThemesDialog({ onClose }: { onClose(): void }) {
     <Modal wide title="Themes" onClose={onClose} footer={<button className="btn primary" onClick={onClose}>Done</button>}>
       <div className="row">
         <span className="muted grow">The default theme is used unless a song, slide set, service or item picks another (see Settings ▸ Which theme wins).</span>
+        <button className="btn" onClick={() => attempt(async () => { const t = await call('themes.importFile'); if (t) await reload() })}><FileUp /> Import</button>
         <button className="btn primary" onClick={() => setEditing({ name: '', data: structuredClone(DEFAULT_THEME) })}><Plus /> New theme</button>
       </div>
       <div className="theme-grid">
@@ -37,6 +38,7 @@ export function ThemesDialog({ onClose }: { onClose(): void }) {
                 <button className="btn icon" aria-label={`Edit ${t.name}`} title="Edit" onClick={() => setEditing({ id: t.id, name: t.name, data: structuredClone(t.data) })}><Pencil /></button>
                 <button className="btn icon" aria-label={`Duplicate ${t.name}`} title="Duplicate" onClick={() => setEditing({ name: `${t.name} (copy)`, data: structuredClone(t.data) })}><Copy /></button>
                 <button className="btn icon" aria-label={`Make ${t.name} the default`} title="Make default" disabled={isDefault} onClick={() => attempt(() => updateSettings({ globalThemeId: t.id }))}><Star /></button>
+                <button className="btn icon" aria-label={`Export ${t.name}`} title="Save as a file" onClick={() => attempt(() => call('themes.exportFile', t.id))}><Download /></button>
                 <span className="grow" />
                 <button className="btn icon danger" aria-label={`Delete ${t.name}`} title={isDefault ? 'Pick another default before deleting this one' : 'Delete'} disabled={isDefault}
                   onClick={() => confirm(`Delete the theme "${t.name}"? Songs and items using it fall back to the default.`) && attempt(async () => { await call('themes.delete', t.id); await reload() })}><Trash2 /></button>

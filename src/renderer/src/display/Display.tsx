@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Theme } from '@shared/types'
 import { call } from '../api'
+import { withBackground } from '@shared/theme'
 import { SlideRender } from '../components/SlideRender'
 import { useLiveState, useSettings } from '../useLive'
 
@@ -31,7 +32,7 @@ export function Display({ obs = false }: { obs?: boolean }) {
   const obsTheme = obs && settings?.obs.themeId ? themes.find((t) => t.id === settings.obs.themeId)?.data : null
   const transparent = obs && (settings?.obs.transparent ?? true)
   return (
-    <SlideRender fullscreen slide={slide} footer={c?.item?.payload.footer} theme={obsTheme ?? c?.theme ?? null}
+    <SlideRender fullscreen slide={slide} footer={c?.item?.payload.footer} theme={obsTheme ?? withBackground(c?.theme ?? null, live?.backgroundOverride ?? null)}
       blank={live?.blank ?? 'none'} alert={alert} transparent={transparent}
       media={live?.media} muted={obs} onMediaReport={obs ? undefined : (d, ended) => { call('live.mediaReport', d, ended).catch(() => {}) }} />
   )

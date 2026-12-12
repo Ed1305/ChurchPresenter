@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   obs: { themeId: null, transparent: true },
   alert: { color: '#ffffff', background: '#b3261e', size: 44, seconds: 12, position: 'bottom', scroll: false },
   mediaAutoplay: true,
+  firstRunDone: false,
   customTags: [],
   detect: {
     engine: 'local', model: 'base', language: 'auto', mode: 'auto-preview', threshold: 0.7,
@@ -292,6 +293,13 @@ export function createRepos(db: Db) {
         db.prepare('DELETE FROM bibles WHERE id = ?').run(id)
       })
     },
+    update(id: string, meta: { name: string; abbreviation: string; language: 'en' | 'fr' | 'other'; copyright: string }): BibleInfo {
+      const name = meta.name.trim()
+      if (!name || !meta.abbreviation.trim()) throw new UserError('The Bible needs a name and a short name.')
+      if (db.prepare('SELECT 1 FROM bibles WHERE name = ? COLLATE NOCASE AND id != ?').get(name, id)) throw new UserError(`A Bible called "${name}" is already installed.`)
+      db.prepare('UPDATE bibles SET name = ?, abbreviation = ?, language = ?, copyright = ? WHERE id = ?').run(name, meta.abbreviation.trim().toUpperCase(), meta.language, meta.copyright.trim(), id)
+      return bibles.get(id)
+    },
     verseCount: (id: string, book: number, chapter: number): number =>
       db.prepare('SELECT MAX(verse) AS n FROM bible_verses WHERE bible_id = ? AND book_ref = ? AND chapter = ?').get<{ n: number | null }>(id, book, chapter)?.n ?? 0,
     /** Verses for a reference; whole chapter when no verse given. Throws a friendly error if out of range. */
@@ -413,7 +421,18 @@ export function createRepos(db: Db) {
     setGroup: (ids: string[], group: string) => db.tx(() => ids.forEach((id) => db.prepare('UPDATE media SET group_name = ? WHERE id = ?').run(group.trim(), id)))
   }
 
-  return { settings, themes, songs, bibles, custom, services, alerts, detections, media }
+  // ---------------- song usage (CCLI reporting) ----------------
+  const usage = {
+    report: (from: string, to: string) =>
+      db.prepare(`SELECT u.title, COUNT(*) AS times, MAX(u.used_at) AS last, s.ccli_number AS ccli, s.copyright
+        FROM song_usage u LEFT JOIN songs s ON s.id = u.song_id
+        WHERE u.used_at >= ? AND u.used_at < ? GROUP BY u.title ORDER BY times DESC, u.title`)
+        .all<{ title: string; times: number; last: string; ccli: string | null; copyright: string | null }>(from, to)
+        .map((r) => ({ ...r, times: Number(r.times) })),
+    clearBefore: (before: string) => db.prepare('DELETE FROM song_usage WHERE used_at < ?').run(before).changes
+  }
+
+  return { settings, themes, songs, bibles, custom, services, alerts, detections, media, usage }
 }
 
 export type Repos = ReturnType<typeof createRepos>

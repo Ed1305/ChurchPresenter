@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, EyeOff, Image as ImageIcon, Pause, Play, Repeat, Square, SquareX } from 'lucide-react'
 import { useNow } from '../useNow'
+import { withBackground } from '@shared/theme'
 import { stripTags } from '@shared/tags'
 import { call, mediaUrl } from '../api'
 import { attempt, useStore } from '../store'
@@ -33,7 +34,7 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
         {isLive && live?.displayOpen === false && item && <span className="badge" title="The output window is closed">Output closed</span>}
       </div>
       <div className="ctl-screen">
-        <SlideRender outline slide={slides[c?.slide ?? 0] ?? null} footer={item?.payload.footer} theme={c?.theme ?? null}
+        <SlideRender outline slide={slides[c?.slide ?? 0] ?? null} footer={item?.payload.footer} theme={isLive ? withBackground(c?.theme ?? null, live?.backgroundOverride ?? null) : c?.theme ?? null}
           blank={isLive ? blank : 'none'} alert={alert} label={isLive ? 'Live output' : 'Preview'}
           media={isLive ? live?.media : undefined}
           // sound comes from the output screen; with the output closed the console plays it instead
@@ -47,6 +48,13 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
         {!isLive && <button className="btn live" disabled={!item} onClick={() => attempt(() => call('live.previewToLive'))}><Play /> Go live</button>}
         {isLive && (
           <>
+            {item?.kind === 'song' && (
+              <select className="select" aria-label="Go to verse" title="Jump to a verse" value=""
+                onChange={(e) => { const i = slides.findIndex((x) => x.label === e.target.value); if (i >= 0) setSlide(i) }}>
+                <option value="">Go to…</option>
+                {[...new Set(slides.map((x) => x.label))].map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            )}
             <span className="grow" />
             <button className={`btn icon${blank === 'black' ? ' on-live' : ''}`} aria-pressed={blank === 'black'} aria-label="Blank to black" title="Blank to black (B)" onClick={() => attempt(() => call('live.blank', 'black'))}><Square /></button>
             <button className={`btn icon${blank === 'theme' ? ' on-live' : ''}`} aria-pressed={blank === 'theme'} aria-label="Show background only" title="Background only (T)" onClick={() => attempt(() => call('live.blank', 'theme'))}><ImageIcon /></button>
@@ -54,6 +62,7 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
             <button className={`btn icon${live?.loop.on ? ' on' : ''}`} aria-pressed={!!live?.loop.on} aria-label="Loop slides" title="Loop slides" disabled={!item} onClick={() => attempt(() => call('live.loop', !live?.loop.on))}><Repeat /></button>
             <input className="input num-input" type="number" min={1} max={600} aria-label="Seconds per slide" title="Seconds per slide"
               value={live?.loop.seconds ?? 5} onChange={(e) => attempt(() => call('live.loop', !!live?.loop.on, Number(e.target.value)))} />
+            {live?.backgroundOverride && <button className="btn" title="Go back to the theme background" onClick={() => attempt(() => call('live.setBackground', null))}>Theme background</button>}
             <button className="btn icon" aria-label="Clear live" title="Clear live" disabled={!item} onClick={() => attempt(() => call('live.clear'))}><SquareX /></button>
           </>
         )}

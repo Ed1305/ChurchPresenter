@@ -1,6 +1,6 @@
 feature,area,priority,original,clone,notes
 Console with Library / Preview / Live / Service panes,console,must,yes,yes,S01
-Resizable panes and saved layout,console,should,yes,no,original has 3 dockable layouts and lock panels; fixed 4-column layout for now
+Resizable panes and saved layout,console,should,yes,yes,drag dividers; double-click resets; remembered
 Keyboard control (Enter go live; Up/Down slides; Left/Right items; PgUp/PgDn),console,must,yes,yes,"F02; plus Space, B blank, T theme, Esc unblank, Ctrl+S"
 Song list with search across title lyrics author topic songbook theme copyright CCLI,songs,must,yes,yes,all nine fields
 Search as you type,songs,should,yes,yes,setting in General
@@ -8,28 +8,28 @@ Song editor: title alternate title verses copyright CCLI comments,songs,must,yes
 Seven verse types with numbering and edit-all mode,songs,must,yes,yes,S04
 Verse order with validation and unused-verse warning,songs,must,yes,yes,S03
 Optional split marker inside a verse,songs,should,yes,yes,[---]
-Authors topics songbooks with maintenance dialog,songs,should,yes,partial,"authors, topics, songbook typed in the editor; no separate maintenance dialog"
+Authors topics songbooks with maintenance dialog,songs,should,yes,yes,
 Per-song theme,songs,should,yes,yes,
 Clone a song,songs,could,yes,yes,
 Linked background audio on a song,songs,could,yes,no,
-Formatting tags in lyrics with defaults and custom tags,songs,should,yes,partial,S13; default tags render; no custom-tag editor
-Chords in lyrics with transpose on chord view,songs,could,yes,no,S15
+Formatting tags in lyrics with defaults and custom tags,songs,should,yes,yes,custom tags limited to safe inline HTML
+Chords in lyrics with transpose on chord view,songs,could,yes,yes,[G] inline chords; #/chords
 Import OpenLyrics / plain text / CCLI SongSelect text,songs,should,yes,yes,with duplicate check
 Import the other ~24 legacy song formats,songs,skip,yes,skip,legacy formats; build on demand only
 Bible import from OSIS Zefania OpenSong CSV,bibles,must,yes,yes,plus ChurchPresenter .json.gz
 Ship public-domain Bibles (KJV WEB) as seed,bibles,must,no,yes,our addition; replaces web download; KJV + Darby French (WEB not bundled)
 Scripture reference search (Gen 1:1-12; lists; ranges),bibles,must,yes,yes,S01b Find; English and French book names
-Text search in a Bible (all words or any word),bibles,should,yes,partial,all words from the search box; any-word mode not in UI
+Text search in a Bible (all words or any word),bibles,should,yes,yes,
 Select tab with book/chapter/verse dropdowns,bibles,should,yes,yes,"""Pick from lists"""
 Second (dual) Bible version,bibles,should,yes,yes,
 Layout styles: verse per slide / per line / continuous / continuous whole verses,bibles,must,yes,yes,
 Lock / save search results,bibles,could,yes,no,
-Bible metadata and custom book names,bibles,could,yes,no,S07
+Bible metadata and custom book names,bibles,could,yes,partial,"name, short name, language, copyright; no custom book names"
 Web-download Bibles (BibleGateway etc.),bibles,skip,yes,skip,scraping third-party sites and licensed texts
 Custom slide sets with split slides credits theme,custom,must,yes,yes,S08
 Image library with groups and upload,images,should,yes,yes,multi-select into one slideshow item
-Replace live background with an image,images,could,yes,no,
-Audio and video files with transport controls,media,should,yes,no,S01e browser-playable formats only
+Replace live background with an image,images,could,yes,yes,
+Audio and video files with transport controls,media,should,yes,yes,play/pause/seek; sound from the output screen
 Video theme backgrounds,media,could,yes,yes,loops muted
 CD/DVD device and network streams,media,skip,yes,skip,browser cannot reach these
 Presentation (PowerPoint/Impress) control,presentations,skip,yes,skip,browser cannot drive desktop apps
@@ -39,7 +39,7 @@ Add to service by button and drag-drop,service,must,yes,yes,
 Reorder (drag; top/up/down/bottom),service,must,yes,yes,
 Expand item to see slides and go live on a slide,service,must,yes,yes,
 Item notes with badge and hover,service,should,yes,yes,S10; also on stage view
-Rename item / change item theme / media start time,service,should,yes,partial,rename + item theme; no media yet
+Rename item / change item theme / media start time,service,should,yes,partial,no media start time
 Unsaved-changes prompt,service,must,yes,yes,
 Saved service carries song content (survives missing songs),service,should,yes,yes,import missing songs; items are snapshots
 Default service name with date,service,could,yes,yes,
@@ -50,7 +50,7 @@ Prev/next slide and item,controllers,must,yes,yes,
 Blank to black / blank to theme / show nothing,controllers,must,yes,yes,show desktop maps to hidden output
 Unblank on next go-live (setting),controllers,should,yes,yes,
 Loop slides with delay,controllers,should,yes,yes,
-Go To verse dropdown,controllers,could,yes,no,
+Go To verse dropdown,controllers,could,yes,yes,
 Slide wrap behaviour (stay / wrap / next item),controllers,could,yes,yes,
 Projector output window,display,must,yes,yes,S02
 Fullscreen on a chosen second display,display,must,yes,yes,native in Electron (screen API); native Electron
@@ -62,16 +62,16 @@ Theme manager list with set global and in-use protection,themes,must,yes,yes,
 Theme editor: backgrounds fonts outline shadow alignment output areas,themes,must,yes,yes,"solid, gradient, picture, video backgrounds"
 Theme levels: song / service / global,themes,must,yes,yes,S12
 Live layout preview in theme editor,themes,should,yes,yes,
-Import/export themes,themes,could,yes,no,
+Import/export themes,themes,could,yes,yes,.cptheme with background inside
 Alerts with placeholder parameter and saved alerts,alerts,must,yes,yes,S11
-Alert styling timeout scrolling position,alerts,should,yes,partial,"colour, size, seconds, position; no scrolling"
+Alert styling timeout scrolling position,alerts,should,yes,yes,
 Stage view (clock note current next),stage,must,yes,yes,window on the PC and any device on the network
-Web remote: service slides alerts search themes,remote,should,yes,partial,"service, slides, alerts, blank; no search or themes page"
+Web remote: service slides alerts search themes,remote,should,yes,yes,plus add to service from the phone
 Remote access protection (PIN / sign-in),remote,should,yes,yes,PIN
 Settings screen,settings,must,yes,yes,S12
-First-run setup,onboarding,could,yes,no,S23
-Print order of service,service,could,yes,no,S25
-Song usage tracking and CSV report,songs,could,yes,no,S26
+First-run setup,onboarding,could,yes,yes,welcome steps
+Print order of service,service,could,yes,yes,print or PDF
+Song usage tracking and CSV report,songs,could,yes,yes,
 Works offline during a service,platform,must,yes,yes,local-first desktop app; cloud speech engine is the only online part
 Projector hardware control (PJLink),projector,skip,yes,skip,raw TCP to LAN devices
 Native Android/iOS remote apps,remote,skip,yes,skip,web remote covers it

@@ -1,4 +1,6 @@
+import { stripChords } from './chords'
 // Formatting tags in lyrics: {st}bold{/st}, {it}italic{/it}, {r}red{/r} ...
+// Chords ([G]) are removed first: they are for the band's chord view, never the projector.
 // Text is HTML-escaped first; only known tags become markup, so lyrics can never inject HTML.
 
 export interface TagDef { tag: string; description: string; open: string; close: string }
@@ -25,7 +27,7 @@ const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 export function renderTags(text: string, tags: TagDef[] = allTags()): string {
   const byName = new Map(tags.map((t) => [t.tag, t]))
-  let html = escapeHtml(text)
+  let html = escapeHtml(stripChords(text))
   html = html.replace(/\{(\/?)([a-z0-9]+)\}/gi, (m, slash: string, name: string) => {
     const t = byName.get(name.toLowerCase())
     if (!t) return m
@@ -34,7 +36,7 @@ export function renderTags(text: string, tags: TagDef[] = allTags()): string {
   return html.replace(/\n/g, '<br>')
 }
 
-export const stripTags = (text: string) => text.replace(/\{\/?[a-z0-9]+\}/gi, '')
+export const stripTags = (text: string) => stripChords(text).replace(/\{\/?[a-z0-9]+\}/gi, '')
 
 /** Custom tags come from the operator; only simple inline markup with styles is allowed. */
 export function safeTag(t: TagDef): boolean {

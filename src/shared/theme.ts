@@ -72,3 +72,9 @@ export function backgroundCss(t: ThemeData, toUrl: (p: string) => string = (p) =
     case 'video': return b.fill
   }
 }
+
+/** The theme with its background swapped for a picture (OpenLP's "replace live background"). */
+export function withBackground(t: ThemeData | null, path: string | null): ThemeData | null {
+  if (!path) return t
+  return { ...(t ?? DEFAULT_THEME), background: { type: 'image', path, fill: '#000000' } }
+}

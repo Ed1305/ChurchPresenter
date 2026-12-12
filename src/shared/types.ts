@@ -111,6 +111,8 @@ export interface LiveState {
   alert: { text: string; until: number } | null
   /** transport for a live audio/video item; position in seconds at time `at` (ms epoch) */
   media: { playing: boolean; position: number; at: number; duration: number }
+  /** a picture shown instead of the theme background until cleared ("replace live background") */
+  backgroundOverride: string | null
   displayOpen: boolean
   serviceItemId: string | null // which service row is live (for highlighting)
   rev: number
@@ -134,6 +136,7 @@ export interface Settings {
   ccliLicence: string
   alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom'; scroll: boolean }
   mediaAutoplay: boolean
+  firstRunDone: boolean
   customTags: { tag: string; description: string; open: string; close: string }[]
   lan: { enabled: boolean; port: number; pin: string }
   obs: { themeId: string | null; transparent: boolean }

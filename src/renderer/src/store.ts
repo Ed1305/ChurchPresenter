@@ -24,7 +24,7 @@ interface State {
   selectedItemId: string | null
   toasts: Toast[]
   detections: DetectionCard[]
-  modal: { kind: 'song' | 'custom' | 'alert' | 'settings' | 'services' | 'note' | 'bible-import' | 'theme' | 'maint'; id?: string } | null
+  modal: { kind: 'song' | 'custom' | 'alert' | 'settings' | 'services' | 'note' | 'bible-import' | 'theme' | 'maint' | 'print' | 'welcome' | 'bible-edit'; id?: string } | null
 
   toast(text: string, kind?: Toast['kind']): void
   setModal(m: State['modal']): void

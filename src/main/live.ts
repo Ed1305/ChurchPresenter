@@ -10,7 +10,8 @@ export class LiveController {
   state: LiveState = {
     preview: emptyCtl(), live: emptyCtl(), blank: 'none', loop: { on: false, seconds: 5 },
     alert: null, displayOpen: false, serviceItemId: null, rev: 0,
-    media: { playing: false, position: 0, at: 0, duration: 0 }
+    media: { playing: false, position: 0, at: 0, duration: 0 },
+    backgroundOverride: null
   }
   private service: Pick<Service, 'items' | 'themeId'> = { items: [], themeId: null }
   private loopTimer: NodeJS.Timeout | null = null
@@ -22,6 +23,11 @@ export class LiveController {
     this.state = { ...this.state, rev: this.state.rev + 1 }
     this.emit(this.state)
     return this.state
+  }
+
+  setBackground(path: string | null): LiveState {
+    this.state = { ...this.state, backgroundOverride: path }
+    return this.push()
   }
 
   themeFor(item: ServiceItem): ThemeData {

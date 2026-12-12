@@ -260,6 +260,57 @@ app.whenReady().then(() => {
         // a new id, so opening a file never overwrites a saved service
         return { ...svc, id: crypto.randomUUID() }
       },
+      async 'usage.exportCsv'(from: string, to: string) {
+        const rows = repos.usage.report(from, to)
+        if (!rows.length) throw new UserError('No songs were shown live in those dates.')
+        const r = await dialog.showSaveDialog(consoleWin!, { title: 'Save the song usage report', defaultPath: `Song usage ${from.slice(0, 10)} to ${to.slice(0, 10)}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
+        if (r.canceled || !r.filePath) return null
+        const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+        const csv = ['Title,CCLI song number,Copyright,Times shown,Last shown', ...rows.map((x) => [x.title, x.ccli, x.copyright, x.times, new Date(x.last).toLocaleDateString('en-CA')].map(q).join(','))].join('\r\n')
+        writeFileSync(r.filePath, '\uFEFF' + csv)
+        return r.filePath
+      },
+      /** print or save as PDF a page the console built (order of service) */
+      async 'print.html'(html: string, mode: 'print' | 'pdf', name: string) {
+        const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
+        try {
+          await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+          if (mode === 'pdf') {
+            const r = await dialog.showSaveDialog(consoleWin!, { title: 'Save as PDF', defaultPath: `${name.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'Order of service'}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+            if (r.canceled || !r.filePath) return null
+            writeFileSync(r.filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true }))
+            shell.openPath(r.filePath)
+            return r.filePath
+          }
+          await new Promise<void>((resolve, reject) => w.webContents.print({}, (ok, why) => (ok || why === 'cancelled' ? resolve() : reject(new UserError(`Printing failed: ${why}`)))))
+          return true
+        } finally { w.destroy() }
+      },
+      async 'themes.exportFile'(id: string) {
+        const t = repos.themes.get(id)
+        if (!t) throw new UserError('That theme no longer exists.')
+        const r = await dialog.showSaveDialog(consoleWin!, { title: 'Export theme', defaultPath: `${t.name.replace(/[^\p{L}\p{N} ._-]+/gu, '')}.cptheme`, filters: [{ name: 'ChurchPresenter theme', extensions: ['cptheme'] }] })
+        if (r.canceled || !r.filePath) return null
+        const bg = t.data.background
+        const file = (bg.type === 'image' || bg.type === 'video') && existsSync(bg.path) ? { name: basename(bg.path), data: readFileSync(bg.path).toString('base64') } : null
+        writeFileSync(r.filePath, JSON.stringify({ format: 'churchpresenter-theme', version: 1, name: t.name, data: t.data, file }))
+        return r.filePath
+      },
+      async 'themes.importFile'() {
+        const r = await dialog.showOpenDialog(consoleWin!, { title: 'Import a theme', properties: ['openFile'], filters: [{ name: 'ChurchPresenter theme', extensions: ['cptheme'] }] })
+        if (r.canceled || !r.filePaths[0]) return null
+        let x: { format?: string; name?: string; data?: any; file?: { name: string; data: string } | null }
+        try { x = JSON.parse(readFileSync(r.filePaths[0], 'utf8')) } catch { throw new UserError('That file is not a ChurchPresenter theme.') }
+        if (x.format !== 'churchpresenter-theme' || !x.data || !x.name) throw new UserError('That file is not a ChurchPresenter theme.')
+        if (x.file && (x.data.background?.type === 'image' || x.data.background?.type === 'video')) {
+          const dest = join(mediaDir, `${crypto.randomUUID()}${extname(x.file.name).toLowerCase()}`)
+          writeFileSync(dest, Buffer.from(x.file.data, 'base64'))
+          x.data.background.path = dest
+        }
+        let name = x.name
+        for (let i = 2; repos.themes.list().some((t) => t.name.toLowerCase() === name.toLowerCase()); i++) name = `${x.name} (${i})`
+        return repos.themes.save({ name, data: x.data })
+      },
       async 'bibles.pickFiles'(format: BibleFormat) {
         const filters = format === 'csv' ? [{ name: 'CSV', extensions: ['csv', 'txt'] }]
           : format === 'bundle' ? [{ name: 'ChurchPresenter Bible', extensions: ['gz'] }]

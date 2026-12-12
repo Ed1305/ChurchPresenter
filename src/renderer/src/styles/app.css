@@ -217,3 +217,8 @@ input[type='color'] { width: var(--swatch); height: 28px; padding: 0; border: 1p
 .remote-tabs { grid-template-columns: repeat(5, 1fr); }
 .remote-tabs .tab { flex-direction: column; gap: var(--space-1); padding: var(--space-4) var(--space-1); font-size: var(--fs-xs); }
 .remote-hit { padding: var(--space-4) 0; border-bottom: 1px solid var(--c-border); }
+.chords .chord-current { font-family: var(--font-mono); font-size: var(--fs-xl); line-height: var(--lh-xl); overflow: auto; white-space: pre; }
+.chord-pair { margin-bottom: var(--space-3); }
+.chord-row { color: var(--c-listening); font-weight: var(--fw-xl); }
+.welcome-step { padding: var(--space-4) 0; border-bottom: 1px solid var(--c-border); align-items: flex-start; }
+.welcome-step > svg { width: 22px; height: 22px; color: var(--c-accent); flex: none; margin-top: var(--space-1); }

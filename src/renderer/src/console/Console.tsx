@@ -15,6 +15,9 @@ import { NoteDialog } from './NoteDialog'
 import { BibleImportDialog } from './BibleImportDialog'
 import { ThemesDialog } from './Themes'
 import { MaintenanceDialog } from './MaintenanceDialog'
+import { PrintDialog } from './PrintDialog'
+import { WelcomeDialog } from './WelcomeDialog'
+import { BibleEditDialog } from './BibleEditDialog'
 import { detectEngine } from '../detect/engine'
 import { Splitter } from './Splitter'
 
@@ -36,7 +39,7 @@ export function Console() {
   const listening = detectEngine.useStatus().state === 'listening'
 
   useEffect(() => {
-    loadAll().catch((e) => useStore.getState().toast(e.message, 'error'))
+    loadAll().then(() => { if (!useStore.getState().settings?.firstRunDone) setModal({ kind: 'welcome' }) }).catch((e) => useStore.getState().toast(e.message, 'error'))
     call<DisplayInfo[]>('display.list').then(setDisplays).catch(() => {})
     const offs = [
       on('live:state', (s: LiveState) => useStore.setState((st) => (!st.live || s.rev >= st.live.rev ? { live: s } : {}))),
@@ -45,7 +48,7 @@ export function Console() {
       on('service:add', (item) => { useStore.getState().addItem(item); useStore.getState().toast(`Added from the phone: ${item.title}`) })
     ]
     return () => offs.forEach((f) => f())
-  }, [loadAll])
+  }, [loadAll, setModal])
 
   // keyboard control for the live screen (OpenLP-style keys), ignored while typing
   useEffect(() => {
@@ -115,6 +118,9 @@ export function Console() {
       {modal?.kind === 'alert' && <AlertDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'settings' && <SettingsDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'services' && <ServicesDialog onClose={() => setModal(null)} />}
+      {modal?.kind === 'print' && <PrintDialog onClose={() => setModal(null)} />}
+      {modal?.kind === 'welcome' && <WelcomeDialog onClose={() => setModal(null)} />}
+      {modal?.kind === 'bible-edit' && modal.id && <BibleEditDialog id={modal.id} onClose={() => setModal(null)} />}
       {modal?.kind === 'maint' && <MaintenanceDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'theme' && <ThemesDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'bible-import' && <BibleImportDialog onClose={() => setModal(null)} />}

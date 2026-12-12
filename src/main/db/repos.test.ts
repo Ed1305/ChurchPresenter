@@ -70,6 +70,14 @@ describe('repositories (with bundled Bibles)', () => {
     expect(() => r.songs.maintDelete('author', a.id)).toThrow(/still used/)
   })
 
+  it('reports song usage for CCLI', () => {
+    const id = r.songs.search('grace', 'title')[0].id
+    r.songs.logUsage(id, 'Amazing Grace'); r.songs.logUsage(id, 'Amazing Grace')
+    const rep = r.usage.report('2000-01-01', '2999-01-01')
+    expect(rep[0]).toMatchObject({ title: 'Amazing Grace', times: 2 })
+    expect(r.usage.clearBefore('2999-01-01')).toBe(2)
+  })
+
   it('builds slides in verse order', () => {
     const s = r.songs.get(r.songs.search('gloire')[0].id)
     expect(songToSlides(s).map((x) => x.label)).toEqual(['V1', 'C1', 'V2', 'C1', 'V3', 'C1'])

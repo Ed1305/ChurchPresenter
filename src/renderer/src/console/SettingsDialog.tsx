@@ -78,6 +78,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           </div>
           <label className="row"><input type="checkbox" checked={s.unblankOnGoLive} onChange={(e) => save({ unblankOnGoLive: e.target.checked })} /> Un-blank the screen when a new item goes live</label>
           <label className="row"><input type="checkbox" checked={s.showVerseNumbers} onChange={(e) => save({ showVerseNumbers: e.target.checked })} /> Show verse numbers on Bible slides</label>
+          <UsageReport />
           <label className="row"><input type="checkbox" checked={s.mediaAutoplay} onChange={(e) => save({ mediaAutoplay: e.target.checked })} /> Start audio and video as soon as they go live</label>
         </>
       )}
@@ -140,6 +141,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
                 <div key={u} className="col" style={{ gap: 'var(--space-3)' }}>
                   <UrlRow label="OBS on another PC" url={`${u}/#/obs`} />
                   <UrlRow label="Stage view (tablet, TV)" url={`${u}/#/stage`} />
+                  <UrlRow label="Chord view (band)" url={`${u}/#/chords`} />
                   <UrlRow label="Phone remote" url={`${u}/#/remote`} />
                 </div>
               ))}
@@ -206,5 +208,25 @@ function TagsEditor({ tags, onSave }: { tags: TagDef[]; onSave(t: TagDef[]): voi
       {draft.tag && !taken && !safeTag(draft) && <div className="field-error">Only simple tags like &lt;span style="…"&gt; are allowed.</div>}
       <button className="btn" disabled={!ok} onClick={() => { onSave([...tags, draft]); setDraft({ ...draft, tag: '', description: '' }) }}>Add tag</button>
     </>
+  )
+}
+
+/** S26: which songs were shown, for the church's CCLI report. */
+function UsageReport() {
+  const today = new Date().toISOString().slice(0, 10)
+  const [from, setFrom] = useState(`${today.slice(0, 4)}-01-01`)
+  const [to, setTo] = useState(today)
+  const end = () => new Date(new Date(to).getTime() + 86_400_000).toISOString()
+  return (
+    <fieldset className="fieldset"><legend>Song usage (for CCLI reports)</legend>
+      <div className="row">
+        <label className="row"><span className="muted">From</span><input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="row"><span className="muted">To</span><input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <span className="grow" />
+        <button className="btn" onClick={() => attempt(async () => { const p = await call('usage.exportCsv', new Date(from).toISOString(), end()); if (p) useStore.getState().toast('Report saved', 'success') })}>Save as CSV</button>
+        <button className="btn ghost danger" onClick={() => confirm(`Delete usage records before ${from}?`) && attempt(async () => { const n = await call<number>('usage.clearBefore', new Date(from).toISOString()); useStore.getState().toast(`Deleted ${n} old records`) })}>Clear older</button>
+      </div>
+      <span className="muted">A song is counted each time it goes live.</span>
+    </fieldset>
   )
 }

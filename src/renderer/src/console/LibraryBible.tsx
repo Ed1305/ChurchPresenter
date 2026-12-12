@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, Eye, FileUp, Play, Plus, Search, Trash2 } from 'lucide-react'
+import { BookOpen, Eye, FileUp, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react'
 import { BOOKS } from '@shared/books'
 import type { BibleLayout, ScriptureRef, VerseRange } from '@shared/types'
 import { ApiError, call } from '../api'
@@ -74,6 +74,7 @@ export function LibraryBible() {
           {bibles.filter((b) => b.id !== bibleId).map((b) => <option key={b.id} value={b.id}>+ {b.abbreviation}</option>)}
         </select>
         <button className="btn icon" aria-label="Add a Bible" title="Add a Bible from a file" onClick={() => setModal({ kind: 'bible-import' })}><FileUp /></button>
+        <button className="btn icon" aria-label="Edit Bible details" title="Name, language, copyright" onClick={() => current && setModal({ kind: 'bible-edit', id: current.id })}><Pencil /></button>
         <button className="btn icon danger" aria-label="Remove this Bible" title="Remove this Bible" onClick={removeBible}><Trash2 /></button>
       </div>
       <div className="tabs" role="tablist" aria-label="Search mode">

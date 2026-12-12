@@ -73,6 +73,10 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     'bibles.chapterCount': (bibleId: string, book: number) => repos.bibles.chapterCount(bibleId, book),
     'bibles.verseCount': (bibleId: string, book: number, chapter: number) => repos.bibles.verseCount(bibleId, book, chapter),
     'bibles.delete': (id: string) => repos.bibles.delete(id),
+    'bibles.update': (id: string, meta: Parameters<Repos['bibles']['update']>[1]) => repos.bibles.update(id, meta),
+    'usage.report': (from: string, to: string) => repos.usage.report(from, to),
+    'usage.clearBefore': (before: string) => repos.usage.clearBefore(before),
+    'live.setBackground': (path: string | null) => live.setBackground(path),
 
     'custom.list': (q?: string) => repos.custom.list(q),
     'custom.get': (id: string) => repos.custom.get(id),

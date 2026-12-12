@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { ArrowDown, ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, Download, FilePlus2, FolderOpen, ListOrdered, Music, Play, Save, StickyNote, StickyNote as NoteIcon, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpen, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, Download, FilePlus2, FolderOpen, ListOrdered, Printer, Music, Play, Save, StickyNote, StickyNote as NoteIcon, Trash2 } from 'lucide-react'
 import type { ItemKind, ServiceItem } from '@shared/types'
 import { call } from '../api'
 import { attempt, useStore } from '../store'
@@ -49,6 +49,7 @@ export function ServicePanel() {
         <button className="btn icon" aria-label="Save service" title="Save (Ctrl+S)" onClick={() => attempt(saveService)}><Save /></button>
         <button className="btn icon" aria-label="Save as a file" title="Save as a file to share or back up" disabled={!service.items.length}
           onClick={() => attempt(async () => { const p = await call<string | null>('services.exportFile', service); if (p) useStore.getState().toast('Service file saved', 'success') })}><Download /></button>
+        <button className="btn icon" aria-label="Print the order of service" title="Print or save as PDF" disabled={!service.items.length} onClick={() => setModal({ kind: 'print' })}><Printer /></button>
         <span className="grow" />
         <button className="btn icon" aria-label="Move to top" title="Move to top" disabled={idx <= 0} onClick={() => sel && moveItem(sel.id, 0)}><ChevronsUp /></button>
         <button className="btn icon" aria-label="Move up" title="Move up" disabled={idx <= 0} onClick={() => sel && moveItem(sel.id, idx - 1)}><ArrowUp /></button>

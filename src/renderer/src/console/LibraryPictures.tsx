@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Eye, ImagePlus, Images, Play, Plus, Trash2 } from 'lucide-react'
+import { Eye, ImagePlus, Images, Play, Plus, Trash2, Wallpaper } from 'lucide-react'
 import { call, mediaUrl } from '../api'
 import { picturesItem, type PictureRow } from '../items'
 import { attempt } from '../store'
@@ -48,6 +48,8 @@ export function LibraryPictures() {
         <button className="btn icon" aria-label="Preview selected" title="Preview" disabled={!sel.length} onClick={() => send('preview')}><Eye /></button>
         <button className="btn icon live" aria-label="Show selected live" title="Go live" disabled={!sel.length} onClick={() => send('live')}><Play /></button>
         <button className="btn icon" aria-label="Add selected to service" title="Add to service" disabled={!sel.length} onClick={() => send('add')}><Plus /></button>
+        <button className="btn icon" aria-label="Use as the live background" title="Use as the live background (words stay on top)" disabled={picked.length !== 1}
+          onClick={() => attempt(() => call('live.setBackground', picked[0].path))}><Wallpaper /></button>
         <button className="btn icon danger" aria-label="Remove selected pictures" title="Remove from the library" disabled={!sel.length}
           onClick={() => confirm(`Remove ${sel.length} picture(s) from the library?`) && attempt(async () => { await call('media.delete', sel); setSel([]); load() })}><Trash2 /></button>
       </div>
