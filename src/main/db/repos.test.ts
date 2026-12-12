@@ -51,6 +51,17 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.songs.search('crosby', 'author')[0].title).toBe('Blessed Assurance')
   })
 
+  it('searches by topic, songbook and CCLI number', () => {
+    const base = r.songs.get(r.songs.search('grace', 'title')[0].id)
+    r.songs.save({ ...base, topics: ['Grace', 'Classic'], songbook: 'Hymns of Faith', songbookEntry: '12', ccliNumber: '22025' })
+    expect(r.songs.search('classic', 'topic')[0].title).toBe('Amazing Grace')
+    expect(r.songs.search('faith 12', 'songbook')[0].title).toBe('Amazing Grace')
+    expect(r.songs.search('22025', 'ccli')).toHaveLength(1)
+    const again = r.songs.get(base.id)
+    expect(again.topics).toEqual(['Classic', 'Grace'])
+    expect(again.songbookEntry).toBe('12')
+  })
+
   it('builds slides in verse order', () => {
     const s = r.songs.get(r.songs.search('gloire')[0].id)
     expect(songToSlides(s).map((x) => x.label)).toEqual(['V1', 'C1', 'V2', 'C1', 'V3', 'C1'])

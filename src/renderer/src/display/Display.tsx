@@ -1,21 +1,36 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import type { Theme } from '@shared/types'
+import { call } from '../api'
 import { SlideRender } from '../components/SlideRender'
 import { useLiveState, useSettings } from '../useLive'
 
-/** S02 projector output: the live controller's state, full screen, nothing else. */
-export function Display() {
+/**
+ * S02 projector output, and (obs) the overlay for OBS Browser Source: same live state,
+ * optionally a different theme (e.g. lower third) and a transparent background.
+ */
+export function Display({ obs = false }: { obs?: boolean }) {
   const live = useLiveState()
   const settings = useSettings()
+  const [themes, setThemes] = useState<Theme[]>([])
+
   useEffect(() => {
-    document.title = 'ChurchPresenter output'
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') window.close() }
+    document.title = obs ? 'ChurchPresenter for OBS' : 'ChurchPresenter output'
+    if (obs) { document.documentElement.style.background = 'transparent'; document.body.style.background = 'transparent' }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !obs) window.close() }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [])
+  }, [obs])
+  useEffect(() => {
+    if (obs) call<Theme[]>('themes.list').then(setThemes).catch(() => {})
+  }, [obs, settings?.obs.themeId])
+
   const c = live?.live
   const slide = c?.item?.payload.slides[c.slide] ?? null
   const alert = live?.alert && settings ? { text: live.alert.text, ...settings.alert } : null
+  const obsTheme = obs && settings?.obs.themeId ? themes.find((t) => t.id === settings.obs.themeId)?.data : null
+  const transparent = obs && (settings?.obs.transparent ?? true)
   return (
-    <SlideRender fullscreen slide={slide} footer={c?.item?.payload.footer} theme={c?.theme ?? null} blank={live?.blank ?? 'none'} alert={alert} />
+    <SlideRender fullscreen slide={slide} footer={c?.item?.payload.footer} theme={obsTheme ?? c?.theme ?? null}
+      blank={live?.blank ?? 'none'} alert={alert} transparent={transparent} />
   )
 }

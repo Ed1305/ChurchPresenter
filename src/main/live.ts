@@ -31,6 +31,9 @@ export class LiveController {
     return this.repos.themes.get(id)?.data ?? this.repos.themes.get(s.globalThemeId)?.data ?? DEFAULT_THEME
   }
 
+  /** The open service's items (for the phone remote). */
+  serviceItems(): ServiceItem[] { return this.service.items }
+
   /** Called by the console whenever the open service changes (order, items, theme). */
   setService(svc: Pick<Service, 'items' | 'themeId'>): LiveState {
     this.service = svc

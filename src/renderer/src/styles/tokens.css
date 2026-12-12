@@ -51,5 +51,8 @@
   --library-w: 320px;
   --service-w: 340px;
   --titlebar-h: 32px;
+  --label-w: 210px;
+  --num-input-w: 56px;
+  --swatch: 36px;
   --focus-ring: 0 0 0 2px var(--c-focus);
 }

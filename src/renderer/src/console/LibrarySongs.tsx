@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, Eye, Music, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react'
-import type { SongSummary } from '@shared/types'
+import { Copy, Eye, FileUp, Music, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react'
+import type { SongSearchField, SongSummary } from '@shared/types'
 import { call } from '../api'
 import { attempt, useStore } from '../store'
-import { sendSong } from './actions'
+import { dragProps, sendSong } from './actions'
 
-type Field = 'all' | 'title' | 'lyrics' | 'author'
+type Field = SongSearchField
 
 export function LibrarySongs() {
   const [q, setQ] = useState('')
@@ -38,6 +38,15 @@ export function LibrarySongs() {
         <button className="btn icon" aria-label="Edit song" title="Edit song" disabled={!sel} onClick={() => sel && setModal({ kind: 'song', id: sel })}><Pencil /></button>
         <button className="btn icon" aria-label="Duplicate song" title="Duplicate song" disabled={!sel} onClick={() => sel && attempt(async () => { await call('songs.clone', sel); search() })}><Copy /></button>
         <button className="btn icon danger" aria-label="Delete song" title="Delete song" disabled={!sel} onClick={() => sel && del(sel)}><Trash2 /></button>
+        <span className="grow" />
+        <button className="btn icon" aria-label="Import songs" title="Import songs (OpenLyrics, CCLI SongSelect, text)" onClick={() => attempt(async () => {
+          const r = await call<{ imported: string[]; skipped: { file: string; reason: string }[] } | null>('songs.importFiles')
+          if (!r) return
+          const toast = useStore.getState().toast
+          toast(`Imported ${r.imported.length} song${r.imported.length === 1 ? '' : 's'}${r.skipped.length ? `, skipped ${r.skipped.length}` : ''}`, r.imported.length ? 'success' : 'info')
+          r.skipped.slice(0, 3).forEach((x) => toast(`${x.file}: ${x.reason}`, 'error'))
+          search()
+        })}><FileUp /></button>
       </div>
       <div className="toolbar">
         <div className="row grow" style={{ gap: 'var(--space-2)' }}>
@@ -50,6 +59,11 @@ export function LibrarySongs() {
           <option value="title">Titles</option>
           <option value="lyrics">Lyrics</option>
           <option value="author">Authors</option>
+          <option value="topic">Topics</option>
+          <option value="songbook">Songbook</option>
+          <option value="copyright">Copyright</option>
+          <option value="ccli">CCLI number</option>
+          <option value="theme">Theme</option>
         </select>
       </div>
       <div className="pane-body">
@@ -59,7 +73,7 @@ export function LibrarySongs() {
         )}
         <ul className="list" role="listbox" aria-label="Songs">
           {rows?.map((r) => (
-            <li key={r.id} className="list-row" role="option" aria-selected={sel === r.id} tabIndex={0}
+            <li key={r.id} className="list-row" role="option" aria-selected={sel === r.id} tabIndex={0} {...dragProps({ kind: 'song', id: r.id })}
               onClick={() => { setSel(r.id); sendSong(r.id, 'preview') }}
               onDoubleClick={() => sendSong(r.id, 'live')}
               onKeyDown={(e) => { if (e.key === 'Enter') sendSong(r.id, 'live'); if (e.key === '+' ) sendSong(r.id, 'add') }}>

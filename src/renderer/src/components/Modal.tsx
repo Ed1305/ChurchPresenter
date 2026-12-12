@@ -7,10 +7,11 @@ interface Props {
   children: ReactNode
   footer?: ReactNode
   small?: boolean
+  wide?: boolean
 }
 
 /** Accessible modal: focus moves in, Tab stays inside, Esc closes, focus returns on close. */
-export function Modal({ title, onClose, children, footer, small }: Props) {
+export function Modal({ title, onClose, children, footer, small, wide }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
@@ -33,7 +34,7 @@ export function Modal({ title, onClose, children, footer, small }: Props) {
   }, [onClose])
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className={`modal${small ? ' small' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={ref} className={`modal${small ? ' small' : ''}${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button className="btn icon ghost" data-close aria-label="Close" title="Close (Esc)" onClick={onClose}><X /></button>

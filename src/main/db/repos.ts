@@ -4,6 +4,7 @@ import { checkVerseOrder } from '@shared/slides'
 import { BUILTIN_THEMES, DEFAULT_THEME } from '@shared/theme'
 import { formatRef, type ScriptureRef } from '@shared/verse-detect/parse'
 import type {
+  SongSearchField,
   BibleInfo, CustomSlideSet, Detection, Service, ServiceItem, ServiceSummary, Settings, Song, SongInput,
   SongSummary, Theme, ThemeData, VerseRange, VerseText
 } from '@shared/types'
@@ -24,6 +25,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultBibleId: null,
   secondBibleId: null,
   ccliLicence: '',
+  lan: { enabled: true, port: 4316, pin: '' },
+  obs: { themeId: null, transparent: true },
   alert: { color: '#ffffff', background: '#b3261e', size: 44, seconds: 12, position: 'bottom' },
   detect: {
     engine: 'local', model: 'base', language: 'auto', mode: 'auto-preview', threshold: 0.7,
@@ -116,7 +119,12 @@ export function createRepos(db: Db) {
   const rowToSong = (r: any): Song => ({
     id: r.id, title: r.title, alternateTitle: r.alternate_title, verses: JSON.parse(r.verses), verseOrder: r.verse_order,
     authors: songAuthors(r.id), copyright: r.copyright, ccliNumber: r.ccli_number, comments: r.comments,
-    themeId: r.theme_id, createdAt: r.created_at, updatedAt: r.updated_at
+    themeId: r.theme_id, createdAt: r.created_at, updatedAt: r.updated_at,
+    topics: db.prepare('SELECT t.name AS n FROM song_topics st JOIN topics t ON t.id = st.topic_id WHERE st.song_id = ? ORDER BY t.name').all<{ n: string }>(r.id).map((x) => x.n),
+    ...(() => {
+      const b = db.prepare('SELECT b.name, sb.entry FROM song_songbooks sb JOIN songbooks b ON b.id = sb.songbook_id WHERE sb.song_id = ? LIMIT 1').get<{ name: string; entry: string }>(r.id)
+      return { songbook: b?.name ?? '', songbookEntry: b?.entry ?? '' }
+    })()
   })
 
   const toSummary = (r: any): SongSummary => {
@@ -130,7 +138,19 @@ export function createRepos(db: Db) {
       if (!r) throw new UserError('That song no longer exists.')
       return rowToSong(r)
     },
-    search(q: string, field: 'all' | 'title' | 'lyrics' | 'author' = 'all', limit = 300): SongSummary[] {
+    search(q: string, field: SongSearchField = 'all', limit = 300): SongSummary[] {
+      const like = `%${q.trim().replace(/[%_\\]/g, '\\$&')}%`
+      if (q.trim()) {
+        const byJoin: Partial<Record<SongSearchField, string>> = {
+          topic: "SELECT DISTINCT s.* FROM songs s JOIN song_topics st ON st.song_id = s.id JOIN topics t ON t.id = st.topic_id WHERE t.name LIKE ? ESCAPE '\\'",
+          songbook: "SELECT DISTINCT s.* FROM songs s JOIN song_songbooks sb ON sb.song_id = s.id JOIN songbooks b ON b.id = sb.songbook_id WHERE (b.name || ' ' || sb.entry) LIKE ? ESCAPE '\\'",
+          copyright: "SELECT * FROM songs WHERE copyright LIKE ? ESCAPE '\\'",
+          ccli: "SELECT * FROM songs WHERE ccli_number LIKE ? ESCAPE '\\'",
+          theme: "SELECT s.* FROM songs s JOIN themes t ON t.id = s.theme_id WHERE t.name LIKE ? ESCAPE '\\'"
+        }
+        const sql = byJoin[field]
+        if (sql) return db.prepare(`${sql} ORDER BY title COLLATE NOCASE LIMIT ?`).all(like, limit).map(toSummary)
+      }
       const cols = field === 'title' ? ['title', 'alternate_title'] : field === 'lyrics' ? ['lyrics'] : field === 'author' ? ['authors'] : undefined
       const fq = ftsQuery(q, cols)
       if (!fq) return db.prepare('SELECT * FROM songs ORDER BY title COLLATE NOCASE LIMIT ?').all(limit).map(toSummary)
@@ -159,6 +179,19 @@ export function createRepos(db: Db) {
           if (!a) { a = { id: uid() }; db.prepare('INSERT INTO authors(id, display_name) VALUES (?, ?)').run(a.id, name) }
           db.prepare('INSERT OR IGNORE INTO song_authors(song_id, author_id, position) VALUES (?, ?, ?)').run(id, a.id, i)
         })
+        db.prepare('DELETE FROM song_topics WHERE song_id = ?').run(id)
+        for (const name of new Set((input.topics ?? []).map((t) => t.trim()).filter(Boolean))) {
+          let t = db.prepare('SELECT id FROM topics WHERE name = ? COLLATE NOCASE').get<{ id: string }>(name)
+          if (!t) { t = { id: uid() }; db.prepare('INSERT INTO topics(id, name) VALUES (?, ?)').run(t.id, name) }
+          db.prepare('INSERT OR IGNORE INTO song_topics(song_id, topic_id) VALUES (?, ?)').run(id, t.id)
+        }
+        db.prepare('DELETE FROM song_songbooks WHERE song_id = ?').run(id)
+        const bookName = (input.songbook ?? '').trim()
+        if (bookName) {
+          let b = db.prepare('SELECT id FROM songbooks WHERE name = ? COLLATE NOCASE').get<{ id: string }>(bookName)
+          if (!b) { b = { id: uid() }; db.prepare('INSERT INTO songbooks(id, name) VALUES (?, ?)').run(b.id, bookName) }
+          db.prepare('INSERT INTO song_songbooks(song_id, songbook_id, entry) VALUES (?, ?, ?)').run(id, b.id, (input.songbookEntry ?? '').trim())
+        }
         db.prepare('DELETE FROM songs_fts WHERE song_id = ?').run(id)
         db.prepare('INSERT INTO songs_fts(song_id, title, alternate_title, lyrics, authors) VALUES (?, ?, ?, ?, ?)')
           .run(id, title, input.alternateTitle, input.verses.map((v) => v.text).join('\n'), input.authors.join(' '))
@@ -176,6 +209,12 @@ export function createRepos(db: Db) {
       return songs.save({ ...s, id: undefined, title: `${s.title} <copy>` })
     },
     count: (): number => db.prepare('SELECT COUNT(*) AS n FROM songs').get<{ n: number }>()!.n,
+    exists: (title: string): boolean => !!db.prepare('SELECT 1 FROM songs WHERE title = ? COLLATE NOCASE').get(title.trim()),
+    names: () => ({
+      authors: db.prepare('SELECT display_name AS n FROM authors ORDER BY n COLLATE NOCASE').all<{ n: string }>().map((r) => r.n),
+      topics: db.prepare('SELECT name AS n FROM topics ORDER BY n COLLATE NOCASE').all<{ n: string }>().map((r) => r.n),
+      songbooks: db.prepare('SELECT name AS n FROM songbooks ORDER BY n COLLATE NOCASE').all<{ n: string }>().map((r) => r.n)
+    }),
     logUsage(songId: string, title: string): void {
       db.prepare('INSERT INTO song_usage(id, song_id, title, used_at) VALUES (?, ?, ?, ?)').run(uid(), songId, title, now())
     }
@@ -328,7 +367,20 @@ export function createRepos(db: Db) {
       db.prepare('UPDATE detections SET action = ? WHERE id = ?').run(action, id)
   }
 
-  return { settings, themes, songs, bibles, custom, services, alerts, detections }
+  // ---------------- media (pictures for now) ----------------
+  interface MediaRow { id: string; kind: 'image' | 'audio' | 'video'; name: string; path: string; group: string }
+  const media = {
+    list: (kind: MediaRow['kind']): MediaRow[] =>
+      db.prepare('SELECT id, kind, name, path, group_name AS "group" FROM media WHERE kind = ? ORDER BY group_name COLLATE NOCASE, name COLLATE NOCASE').all<MediaRow>(kind),
+    add(rows: Omit<MediaRow, 'id'>[]): void {
+      const ts = now()
+      db.tx(() => rows.forEach((r) => db.prepare('INSERT INTO media(id, kind, name, path, group_name, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(uid(), r.kind, r.name, r.path, r.group.trim(), ts)))
+    },
+    delete: (ids: string[]) => db.tx(() => ids.forEach((id) => db.prepare('DELETE FROM media WHERE id = ?').run(id))),
+    setGroup: (ids: string[], group: string) => db.tx(() => ids.forEach((id) => db.prepare('UPDATE media SET group_name = ? WHERE id = ?').run(group.trim(), id)))
+  }
+
+  return { settings, themes, songs, bibles, custom, services, alerts, detections, media }
 }
 
 export type Repos = ReturnType<typeof createRepos>

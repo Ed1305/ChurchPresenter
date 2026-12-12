@@ -19,10 +19,15 @@ export interface Song {
   ccliNumber: string
   comments: string
   themeId: string | null
+  topics: string[]
+  songbook: string
+  songbookEntry: string
   createdAt: string
   updatedAt: string
 }
-export type SongInput = Omit<Song, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+export type SongInput = Omit<Song, 'id' | 'createdAt' | 'updatedAt' | 'topics' | 'songbook' | 'songbookEntry'> &
+  { id?: string; topics?: string[]; songbook?: string; songbookEntry?: string }
+export type SongSearchField = 'all' | 'title' | 'lyrics' | 'author' | 'topic' | 'songbook' | 'copyright' | 'ccli' | 'theme'
 export interface SongSummary { id: string; title: string; alternateTitle: string; authors: string; firstLine: string }
 
 export interface BibleInfo { id: string; name: string; abbreviation: string; language: 'en' | 'fr' | 'other'; copyright: string }
@@ -34,7 +39,7 @@ export interface VerseRange {
   verses: VerseText[]
   second?: { bible: BibleInfo; verses: VerseText[] }
 }
-export type BibleLayout = 'verse-per-slide' | 'verse-per-line' | 'continuous'
+export type BibleLayout = 'verse-per-slide' | 'verse-per-line' | 'continuous' | 'continuous-whole'
 
 export interface CustomSlideSet { id: string; title: string; slides: string[]; credits: string; themeId: string | null }
 
@@ -125,6 +130,8 @@ export interface Settings {
   secondBibleId: string | null
   ccliLicence: string
   alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom' }
+  lan: { enabled: boolean; port: number; pin: string }
+  obs: { themeId: string | null; transparent: boolean }
   detect: {
     engine: DetectEngine
     model: 'base' | 'small'

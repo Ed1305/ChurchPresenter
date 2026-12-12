@@ -3,9 +3,23 @@ import { Eye, Pencil, Play, Plus, StickyNote, Trash2 } from 'lucide-react'
 import type { CustomSlideSet } from '@shared/types'
 import { call } from '../api'
 import { attempt, useStore } from '../store'
-import { sendCustom } from './actions'
+import { dragProps, sendCustom } from './actions'
+import { LibraryPictures } from './LibraryPictures'
 
 export function LibraryCustom() {
+  const [view, setView] = useState<'text' | 'pictures'>('text')
+  return (
+    <>
+      <div className="seg" role="radiogroup" aria-label="Slide kind">
+        <button className={`btn${view === 'text' ? ' on' : ' ghost'}`} role="radio" aria-checked={view === 'text'} onClick={() => setView('text')}>Text slides</button>
+        <button className={`btn${view === 'pictures' ? ' on' : ' ghost'}`} role="radio" aria-checked={view === 'pictures'} onClick={() => setView('pictures')}>Pictures</button>
+      </div>
+      {view === 'text' ? <TextSlides /> : <LibraryPictures />}
+    </>
+  )
+}
+
+function TextSlides() {
   const [rows, setRows] = useState<CustomSlideSet[] | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const modal = useStore((s) => s.modal)
@@ -25,7 +39,7 @@ export function LibraryCustom() {
         {rows?.length === 0 && <div className="empty"><StickyNote /><span>Announcements, liturgy and welcome slides live here.</span><button className="btn" onClick={() => setModal({ kind: 'custom' })}><Plus /> Make slides</button></div>}
         <ul className="list" role="listbox" aria-label="Slides">
           {rows?.map((r) => (
-            <li key={r.id} className="list-row" role="option" aria-selected={sel === r.id} tabIndex={0}
+            <li key={r.id} className="list-row" role="option" aria-selected={sel === r.id} tabIndex={0} {...dragProps({ kind: 'custom', id: r.id })}
               onClick={() => { setSel(r.id); sendCustom(r.id, 'preview') }} onDoubleClick={() => sendCustom(r.id, 'live')}
               onKeyDown={(e) => e.key === 'Enter' && sendCustom(r.id, 'live')}>
               <div className="grow"><div className="row-title truncate">{r.title}</div><div className="row-sub">{r.slides.length} slide{r.slides.length === 1 ? '' : 's'}</div></div>

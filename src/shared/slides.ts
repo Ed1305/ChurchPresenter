@@ -35,7 +35,9 @@ export function songToSlides(song: Pick<Song, 'verses' | 'verseOrder'>): Slide[]
     const v = byLabel.get(label)
     if (!v) continue
     const parts = v.text.split(SPLIT_MARK).map((p) => p.trim()).filter(Boolean)
-    parts.forEach((text) => slides.push({ label, text }))
+    // a manual split point wins; otherwise very long verses are split automatically
+    const pieces = parts.length > 1 ? parts : autoSplit(parts[0] ?? '')
+    pieces.forEach((text) => slides.push({ label, text }))
   }
   return slides
 }
@@ -59,9 +61,11 @@ export function bibleToSlides(range: VerseRange, layout: BibleLayout, showNumber
   const label = (v: number) => `${bookName(range.ref.book, lang)} ${range.ref.chapter}:${v}`
 
   if (layout === 'verse-per-slide' || second) {
-    return range.verses.map((v) => {
+    return range.verses.flatMap((v) => {
       const s = secondText(v.verse)
-      return { label: label(v.verse), text: s ? `${num(v.verse)}${v.text}\n\n{it}${s}{/it}` : `${num(v.verse)}${v.text}` }
+      if (s) return [{ label: label(v.verse), text: `${num(v.verse)}${v.text}\n\n{it}${s}{/it}` }]
+      // a very long verse (Esther 8:9) is split over two or more slides
+      return autoSplit(v.text, { maxChars: MAX_CHARS }).map((t, i) => ({ label: label(v.verse), text: i === 0 ? `${num(v.verse)}${t}` : t }))
     })
   }
   if (layout === 'verse-per-line') {
@@ -73,22 +77,69 @@ export function bibleToSlides(range: VerseRange, layout: BibleLayout, showNumber
     }
     return out
   }
-  // continuous: fill slides up to ~360 characters, never splitting a verse
+  // continuous: fill slides up to MAX_CHARS. "continuous-whole" never splits a verse;
+  // "continuous" may break a verse at a sentence or clause boundary to fill the slide.
+  const pieces = range.verses.flatMap((v) =>
+    (layout === 'continuous' ? splitSentences(v.text) : [v.text]).map((t, i) => ({ verse: v.verse, text: i === 0 ? `${num(v.verse)}${t}` : t }))
+  )
   const out: Slide[] = []
-  let cur: typeof range.verses = []
+  let cur: typeof pieces = []
   let len = 0
   const flush = () => {
     if (!cur.length) return
-    out.push({ label: cur.length > 1 ? `${label(cur[0].verse)}-${cur[cur.length - 1].verse}` : label(cur[0].verse), text: cur.map((v) => `${num(v.verse)}${v.text}`).join(' ') })
+    const a = cur[0].verse
+    const b = cur[cur.length - 1].verse
+    out.push({ label: a !== b ? `${label(a)}-${b}` : label(a), text: cur.map((p) => p.text).join(' ') })
     cur = []
     len = 0
   }
-  for (const v of range.verses) {
-    if (len + v.text.length > 360 && cur.length) flush()
-    cur.push(v)
-    len += v.text.length
+  for (const p of pieces) {
+    if (len + p.text.length > MAX_CHARS && cur.length) flush()
+    cur.push(p)
+    len += p.text.length + 1
   }
   flush()
+  return out
+}
+
+/** Longest slide text before it is split (at 1080p and the default size this is ~6 lines). */
+export const MAX_CHARS = 360
+export const MAX_LINES = 8
+
+/** Sentence / clause pieces, keeping punctuation. */
+export function splitSentences(text: string): string[] {
+  const parts = text.match(/[^.;:!?]+[.;:!?]+["'’”»)]*\s*|[^.;:!?]+$/g) ?? [text]
+  return parts.map((p) => p.trim()).filter(Boolean)
+}
+
+/**
+ * Split text that would not fit on one slide. Line-based text (lyrics) is split into
+ * balanced groups of lines; a long paragraph (scripture) is split at sentence or clause
+ * boundaries, falling back to words. Short text comes back unchanged.
+ */
+export function autoSplit(text: string, opts: { maxLines?: number; maxChars?: number } = {}): string[] {
+  const maxLines = opts.maxLines ?? MAX_LINES
+  const maxChars = opts.maxChars ?? MAX_CHARS * 1.4
+  const lines = text.split('\n')
+  if (lines.length > maxLines) {
+    const n = Math.ceil(lines.length / maxLines)
+    const size = Math.ceil(lines.length / n)
+    const out: string[] = []
+    for (let i = 0; i < lines.length; i += size) out.push(lines.slice(i, i + size).join('\n').trim())
+    return out.filter(Boolean)
+  }
+  if (text.length <= maxChars || lines.length > 1) return [text]
+  const n = Math.ceil(text.length / maxChars)
+  const target = text.length / n
+  let pieces = splitSentences(text)
+  if (pieces.length < n) pieces = text.split(/(?<=,)\s+/) // clauses
+  if (pieces.length < n) pieces = text.split(/\s+/) // words as a last resort
+  const out: string[] = []
+  let cur = ''
+  for (const p of pieces) {
+    if (cur && cur.length + p.length + 1 > target * 1.15 && out.length < n - 1) { out.push(cur); cur = p } else cur = cur ? `${cur} ${p}` : p
+  }
+  if (cur) out.push(cur)
   return out
 }
 

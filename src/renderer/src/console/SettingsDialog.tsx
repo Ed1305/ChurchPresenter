@@ -5,12 +5,34 @@ import { Modal } from '../components/Modal'
 import { attempt, useStore } from '../store'
 import { detectEngine } from '../detect/engine'
 
-type Tab = 'general' | 'listening' | 'alerts'
+type Tab = 'general' | 'listening' | 'network' | 'alerts'
+interface LanInfo { running: boolean; port: number; urls: string[]; error?: string; clients: number }
+
+const TAB_LABEL: Record<Tab, string> = { general: 'General', listening: 'Listening (verse detection)', network: 'Stage & OBS', alerts: 'Alerts' }
+
+function UrlRow({ label, url }: { label: string; url: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="row">
+      <span className="muted url-label">{label}</span>
+      <code className="input grow mono truncate" style={{ display: 'flex', alignItems: 'center', userSelect: 'all' }}>{url}</code>
+      <button className="btn" onClick={() => navigator.clipboard.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>{copied ? 'Copied' : 'Copy'}</button>
+    </div>
+  )
+}
 
 /** S12 + S28 settings. Changes save immediately. */
 export function SettingsDialog({ onClose }: { onClose(): void }) {
   const { settings, themes, bibles, updateSettings, modal } = useStore()
-  const [tab, setTab] = useState<Tab>(modal?.id === 'listening' ? 'listening' : 'general')
+  const [tab, setTab] = useState<Tab>((modal?.id as Tab) || 'general')
+  const [lan, setLan] = useState<LanInfo | null>(null)
+  useEffect(() => {
+    if (tab !== 'network') return
+    const load = () => call<LanInfo>('lan.info').then(setLan).catch(() => {})
+    load()
+    const t = setInterval(load, 2000)
+    return () => clearInterval(t)
+  }, [tab])
   const [mics, setMics] = useState<MediaDeviceInfo[]>([])
   const [key, setKey] = useState('')
   useEffect(() => {
@@ -25,8 +47,8 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
   return (
     <Modal title="Settings" onClose={onClose} footer={<button className="btn primary" onClick={onClose}>Done</button>}>
       <div className="tabs" role="tablist" style={{ margin: 'calc(var(--space-6) * -1) calc(var(--space-6) * -1) 0' }}>
-        {(['general', 'listening', 'alerts'] as Tab[]).map((t) => (
-          <button key={t} className="tab" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'general' ? 'General' : t === 'listening' ? 'Listening (verse detection)' : 'Alerts'}</button>
+        {(['general', 'listening', 'network', 'alerts'] as Tab[]).map((t) => (
+          <button key={t} className="tab" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>
         ))}
       </div>
 
@@ -94,6 +116,41 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
               </select></label>
           </div>
           <p className="muted">Nothing you say is recorded or saved. Only the matched reference (for example “Jean 3:16”) is kept in the history. The offline model downloads once from Hugging Face the first time you press Start listening.</p>
+        </>
+      )}
+
+      {tab === 'network' && (
+        <>
+          <div className="grid2">
+            <label className="row"><input type="checkbox" checked={s.lan.enabled} onChange={(e) => save({ lan: { ...s.lan, enabled: e.target.checked } })} /> Share on the network (OBS, stage tablets, phone remote)</label>
+            <span className={lan?.running ? 'badge ok' : 'badge'}>{lan?.running ? `Running · ${lan.clients} connected` : 'Off'}</span>
+            <label className="field"><span>Port</span>
+              <input className="input" type="number" min={1024} max={65535} defaultValue={s.lan.port} onBlur={(e) => { const p = Number(e.target.value); if (p >= 1024 && p <= 65535 && p !== s.lan.port) save({ lan: { ...s.lan, port: p } }) }} /></label>
+            <label className="field"><span>PIN for the phone remote (empty = no PIN)</span>
+              <input className="input" inputMode="numeric" defaultValue={s.lan.pin} onBlur={(e) => save({ lan: { ...s.lan, pin: e.target.value.trim() } })} /></label>
+          </div>
+          {lan?.error && <div className="field-error">{lan.error}</div>}
+          {lan?.running && (
+            <div className="col">
+              <UrlRow label="OBS Browser Source (on this PC)" url={`http://localhost:${lan.port}/#/obs`} />
+              {lan.urls.filter((u) => !u.includes('localhost')).slice(0, 2).map((u) => (
+                <div key={u} className="col" style={{ gap: 'var(--space-3)' }}>
+                  <UrlRow label="OBS on another PC" url={`${u}/#/obs`} />
+                  <UrlRow label="Stage view (tablet, TV)" url={`${u}/#/stage`} />
+                  <UrlRow label="Phone remote" url={`${u}/#/remote`} />
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="grid2">
+            <label className="field"><span>Theme for OBS</span>
+              <select className="select" value={s.obs.themeId ?? ''} onChange={(e) => save({ obs: { ...s.obs, themeId: e.target.value || null } })}>
+                <option value="">Same as the projector</option>
+                {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select></label>
+            <label className="row"><input type="checkbox" checked={s.obs.transparent} onChange={(e) => save({ obs: { ...s.obs, transparent: e.target.checked } })} /> Transparent background in OBS (words over the camera)</label>
+          </div>
+          <p className="muted">In OBS: Sources ▸ + ▸ Browser. Paste the OBS address, set width 1920 and height 1080, and untick “Shutdown source when not visible”. Put it above the camera source. The “Lower third (for the stream)” theme puts the words at the bottom.</p>
         </>
       )}
 

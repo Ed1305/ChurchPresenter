@@ -11,4 +11,6 @@ export async function call<T = unknown>(method: string, ...args: unknown[]): Pro
 
 export const on = (event: Parameters<typeof window.cp.on>[0], cb: (payload: any) => void) => window.cp.on(event, cb)
 
-export const mediaUrl = (path: string) => `cpmedia:///${encodeURIComponent(path.replace(/\\/g, '/'))}`
+// inside the app local files come through cpmedia://; in a browser (OBS, tablets) the LAN server serves them
+export const mediaUrl = (path: string) =>
+  (window as any).cpIsBrowser ? `/media/${encodeURIComponent(path.split(/[\\/]/).pop() ?? '')}` : `cpmedia://local/${encodeURIComponent(path.replace(/\\/g, '/'))}`

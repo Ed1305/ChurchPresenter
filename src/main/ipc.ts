@@ -1,7 +1,7 @@
 // Whitelisted API exposed to the renderer (and later to LAN clients). Every method returns
 // { ok: true, data } or { ok: false, error } so friendly messages reach the UI intact.
 import { parseTypedReference, type ScriptureRef } from '@shared/verse-detect/parse'
-import type { BlankMode, Detection, Service, ServiceItem, Settings, ThemeData } from '@shared/types'
+import type { BlankMode, Detection, Service, ServiceItem, Settings, SongSearchField, ThemeData } from '@shared/types'
 import type { Repos } from './db/repos'
 import { UserError } from './db/repos'
 import type { LiveController } from './live'
@@ -16,6 +16,9 @@ export interface AppHooks {
   cloudStop(): void
   info(): unknown
   broadcast(channel: string, payload: unknown): void
+  onSettings?(patch: Partial<Settings>, s: Settings): void
+  /** extra handlers that need Electron (dialogs, files, network) */
+  extra: Record<string, (...args: any[]) => unknown>
 }
 
 const REF_EXAMPLES = ['John 3:16', 'Jn 3:16-18', '1 Cor 13:4-7', 'Ps 23', 'Jean 3.16', 'Romains 8:28']
@@ -36,6 +39,7 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
       const s = repos.settings.set(patch)
       if ('themeLevel' in patch || 'globalThemeId' in patch) live.refreshThemes()
       hooks.broadcast('settings:changed', s)
+      hooks.onSettings?.(patch, s)
       return s
     },
 
@@ -43,7 +47,8 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     'themes.save': (t: { id?: string; name: string; data: ThemeData }) => { const r = repos.themes.save(t); live.refreshThemes(); return r },
     'themes.delete': (id: string) => repos.themes.delete(id),
 
-    'songs.search': (q: string, field?: 'all' | 'title' | 'lyrics' | 'author') => repos.songs.search(q ?? '', field),
+    'songs.search': (q: string, field?: SongSearchField) => repos.songs.search(q ?? '', field),
+    'songs.names': () => repos.songs.names(),
     'songs.get': (id: string) => repos.songs.get(id),
     'songs.save': (s: Parameters<Repos['songs']['save']>[0]) => repos.songs.save(s),
     'songs.delete': (ids: string[]) => repos.songs.delete(ids),
@@ -72,6 +77,7 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     'alerts.delete': (id: string) => repos.alerts.delete(id),
 
     'live.state': () => live.state,
+    'live.service': () => live.serviceItems(),
     'live.setService': (svc: Pick<Service, 'items' | 'themeId'>) => live.setService(svc),
     'live.preview': (item: ServiceItem, slide?: number) => live.preview(item, slide),
     'live.goLive': (item: ServiceItem, slide?: number) => live.goLive(item, slide),
@@ -96,9 +102,10 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     'detect.cloudStart': (language: 'auto' | 'en' | 'fr') => hooks.cloudStart(language),
     'detect.cloudStop': () => hooks.cloudStop()
   } satisfies Record<string, (...args: any[]) => unknown>
+  const all = { ...api, ...hooks.extra } as Record<string, (...a: unknown[]) => unknown>
 
   async function call(method: string, args: unknown[]): Promise<{ ok: true; data: unknown } | { ok: false; error: string; examples?: string[] }> {
-    const fn = (api as Record<string, (...a: unknown[]) => unknown>)[method]
+    const fn = all[method]
     if (!fn) return { ok: false, error: `Unknown action: ${method}` }
     try {
       return { ok: true, data: await fn(...(Array.isArray(args) ? args : [])) }

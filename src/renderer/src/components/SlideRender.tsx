@@ -21,9 +21,11 @@ interface Props {
   fullscreen?: boolean
   outline?: boolean
   label?: string
+  /** OBS overlay: no background at all, so the camera shows through */
+  transparent?: boolean
 }
 
-export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label }: Props) {
+export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label, transparent }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
   const t = theme ?? DEFAULT_THEME
@@ -40,13 +42,14 @@ export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, 
   const scale = fullscreen ? Math.min(box.w / BASE_W, box.h / BASE_H) || 0 : box.w / BASE_W || 0
   const offX = fullscreen ? (box.w - BASE_W * scale) / 2 : 0
   const offY = fullscreen ? (box.h - BASE_H * scale) / 2 : 0
-  const showBg = blank !== 'black' && blank !== 'hidden'
+  const showBg = !transparent && blank !== 'black' && blank !== 'hidden'
   const showText = blank === 'none'
 
   return (
-    <div ref={frame} className={fullscreen ? 'display-root' : `screen-frame${outline ? ' outline' : ''}`} aria-label={label} role={label ? 'img' : undefined}>
+    <div ref={frame} className={fullscreen ? 'display-root' : `screen-frame${outline ? ' outline' : ''}`} aria-label={label} role={label ? 'img' : undefined}
+      style={transparent ? { background: 'transparent' } : undefined}>
       <div className="stage-canvas" style={{ width: BASE_W, height: BASE_H, transform: `translate(${offX}px, ${offY}px) scale(${scale})` }}>
-        <div className="layer" style={{ background: showBg ? backgroundCss(t, mediaUrl) : '#000', opacity: showBg ? 1 : 0 }} />
+        {!transparent && <div className="layer" style={{ background: showBg ? backgroundCss(t, mediaUrl) : '#000', opacity: showBg ? 1 : 0 }} />}
         {showBg && t.background.type === 'video' && (
           <video className="layer" src={mediaUrl(t.background.path)} autoPlay loop muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%' }} />
         )}

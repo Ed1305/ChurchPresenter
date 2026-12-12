@@ -17,7 +17,12 @@ export function ServicesDialog({ onClose }: { onClose(): void }) {
     onClose()
   }
   return (
-    <Modal small title="Open a service" onClose={onClose}>
+    <Modal small title="Open a service" onClose={onClose}
+      footer={<button className="btn" onClick={() => attempt(async () => {
+        if (service.dirty && !confirm('Open another service? Unsaved changes to this one will be lost.')) return
+        const svc = await call<import('@shared/types').Service | null>('services.importFile')
+        if (svc) { useStore.getState().setService(svc, true); onClose() }
+      })}>Open a .cpservice file…</button>}>
       {rows?.length === 0 && <div className="empty">No saved services yet. Build one and press Save.</div>}
       <ul className="list">
         {rows?.map((r) => (

@@ -27,8 +27,8 @@ export function Stage() {
         </div>
         <div className="stage-clock" aria-label="Time">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
       </div>
-      <div className="stage-current">{live?.blank !== 'none' && live?.blank ? '(screen blanked)\n' : ''}{cur ? stripTags(cur.text) : ''}</div>
-      <div className="stage-next">{next ? stripTags(next.text) : <span className="muted">End of item</span>}</div>
+      <div className="stage-current">{live?.blank !== 'none' && live?.blank ? '(screen blanked)\n' : ''}{cur ? (cur.image ? `Picture: ${cur.label}` : stripTags(cur.text)) : ''}</div>
+      <div className="stage-next">{next ? (next.image ? `Next picture: ${next.label}` : stripTags(next.text)) : <span className="muted">End of item</span>}</div>
     </div>
   )
 }

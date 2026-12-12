@@ -38,7 +38,21 @@ Data (songs, services, settings) lives in `%APPDATA%\ChurchPresenter\churchprese
 | Ctrl+S | save the service |
 
 - **Show output** opens the projector screen on the screen picked next to it. With one screen it opens as a window (Esc closes it).
-- Click anything in the library or service to preview it; double-click to send it live.
+- Click anything in the library or service to preview it; double-click to send it live. Drag songs, verses and slides into the service.
+- **Themes** at the top of the app: make and edit themes (colours, gradients, pictures or video backgrounds, fonts, outline, shadow, position).
+- **Slides ▸ Pictures:** add announcement graphics; Ctrl-click several to show them as one slideshow.
+- **Songs ▸ import button:** OpenLyrics files (from OpenLP and others), CCLI SongSelect text downloads, or plain text.
+- The download button in Service saves a `.cpservice` file (pictures included) to back up a service or open it on another PC.
+
+## OBS, stage screens and the phone remote
+
+The app shares its screens on the church network (port 4316). Open **OBS & devices** at the top of the app to see the addresses and copy them.
+
+- **OBS:** in OBS choose Sources ▸ + ▸ **Browser**, paste `http://localhost:4316/#/obs`, set width **1920** and height **1080**, and untick “Shutdown source when not visible”. Put it above your camera. The background is transparent, so the words sit over the camera. Pick a separate OBS theme (for example **Lower third (for the stream)**) so the stream gets a lower third while the projector stays full screen. If OBS runs on another PC, use the address with the media PC's IP instead of `localhost`.
+- **Stage view:** open `http://<media-pc-ip>:4316/#/stage` on a tablet or a TV browser.
+- **Phone remote:** open `http://<media-pc-ip>:4316/#/remote` on a phone on the same Wi-Fi. Set a PIN in Stage & OBS so visitors on the Wi-Fi can't control the screen.
+
+The first time, Windows may ask whether ChurchPresenter can use private networks. Allow it, or phones and other PCs won't connect. `localhost` (OBS on the same PC) works either way.
 
 ## Verse detection
 
@@ -55,7 +69,7 @@ Nothing is recorded. Only the matched reference is kept in the history.
 
 ## Bibles
 
-The KJV (1769) and the French J.N. Darby (1885) are included because both are public domain. Louis Segond 1910 is also public domain, but it isn't included yet. Importing Bible files (OSIS/Zefania) is the next milestone.
+The KJV (1769) and the French J.N. Darby (1885) are included because both are public domain. To add another Bible, such as Louis Segond 1910 (also public domain), use **Bible ▸ Add a Bible** with an OSIS, Zefania, OpenSong or CSV file. The first French Bible you add becomes the one verse detection uses for French unless you change it in Listening settings.
 
 ## Development
 

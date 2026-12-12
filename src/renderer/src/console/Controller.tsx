@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, EyeOff, Image as ImageIcon, Play, Repeat, Square, SquareX } from 'lucide-react'
 import { stripTags } from '@shared/tags'
-import { call } from '../api'
+import { call, mediaUrl } from '../api'
 import { attempt, useStore } from '../store'
 import { SlideRender } from '../components/SlideRender'
 
@@ -46,7 +46,7 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
             <button className={`btn icon${blank === 'theme' ? ' on-live' : ''}`} aria-pressed={blank === 'theme'} aria-label="Show background only" title="Background only (T)" onClick={() => attempt(() => call('live.blank', 'theme'))}><ImageIcon /></button>
             <button className={`btn icon${blank === 'hidden' ? ' on-live' : ''}`} aria-pressed={blank === 'hidden'} aria-label="Hide output" title="Hide output" onClick={() => attempt(() => call('live.blank', 'hidden'))}><EyeOff /></button>
             <button className={`btn icon${live?.loop.on ? ' on' : ''}`} aria-pressed={!!live?.loop.on} aria-label="Loop slides" title="Loop slides" disabled={!item} onClick={() => attempt(() => call('live.loop', !live?.loop.on))}><Repeat /></button>
-            <input className="input" style={{ width: 56 }} type="number" min={1} max={600} aria-label="Seconds per slide" title="Seconds per slide"
+            <input className="input num-input" type="number" min={1} max={600} aria-label="Seconds per slide" title="Seconds per slide"
               value={live?.loop.seconds ?? 5} onChange={(e) => attempt(() => call('live.loop', !!live?.loop.on, Number(e.target.value)))} />
             <button className="btn icon" aria-label="Clear live" title="Clear live" disabled={!item} onClick={() => attempt(() => call('live.clear'))}><SquareX /></button>
           </>
@@ -61,7 +61,7 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
               onDoubleClick={() => !isLive && item && attempt(() => call('live.goLive', item, i))}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); isLive ? setSlide(i) : item && attempt(() => call('live.goLive', item, i)) } }}>
               <span className="chip">{s.label.length > 8 ? s.label.split(' ').pop() : s.label}</span>
-              <span className="slide-text">{s.image ? '(picture)' : stripTags(s.text)}</span>
+              {s.image ? <img className="slide-thumb" src={mediaUrl(s.image)} alt={s.label} /> : <span className="slide-text">{stripTags(s.text)}</span>}
             </li>
           ))}
         </ol>

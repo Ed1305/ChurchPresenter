@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BellRing, MonitorOff, MonitorPlay, Mic, Presentation, Settings2 } from 'lucide-react'
+import { BellRing, MonitorOff, MonitorPlay, Mic, Palette, Presentation, Radio, Settings2 } from 'lucide-react'
 import type { DisplayInfo, LiveState, Settings } from '@shared/types'
 import { call, on } from '../api'
 import { attempt, useStore } from '../store'
@@ -12,6 +12,8 @@ import { AlertDialog } from './AlertDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { ServicesDialog } from './ServicesDialog'
 import { NoteDialog } from './NoteDialog'
+import { BibleImportDialog } from './BibleImportDialog'
+import { ThemesDialog } from './Themes'
 import { detectEngine } from '../detect/engine'
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
@@ -78,6 +80,8 @@ export function Console() {
         {listening && <span className="badge listening" role="status"><Mic /> Listening</span>}
         {live?.blank && live.blank !== 'none' && <span className="badge live" role="status">Screen blanked</span>}
         {displays.length === 1 && <span className="badge" title="Only one screen is connected; output opens in a window">One screen</span>}
+        <button className="btn" onClick={() => setModal({ kind: 'settings', id: 'network' })} title="OBS, stage tablets and phone remote"><Radio /> OBS & devices</button>
+        <button className="btn" onClick={() => setModal({ kind: 'theme' })}><Palette /> Themes</button>
         <button className="btn" onClick={() => setModal({ kind: 'alert' })}><BellRing /> Alert</button>
         <button className="btn icon" aria-label="Settings" title="Settings" onClick={() => setModal({ kind: 'settings' })}><Settings2 /></button>
       </header>
@@ -92,6 +96,8 @@ export function Console() {
       {modal?.kind === 'alert' && <AlertDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'settings' && <SettingsDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'services' && <ServicesDialog onClose={() => setModal(null)} />}
+      {modal?.kind === 'theme' && <ThemesDialog onClose={() => setModal(null)} />}
+      {modal?.kind === 'bible-import' && <BibleImportDialog onClose={() => setModal(null)} />}
       {modal?.kind === 'note' && modal.id && <NoteDialog id={modal.id} onClose={() => setModal(null)} />}
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>{t.text}</div>)}

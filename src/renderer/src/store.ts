@@ -20,14 +20,14 @@ interface State {
   selectedItemId: string | null
   toasts: Toast[]
   detections: DetectionCard[]
-  modal: { kind: 'song' | 'custom' | 'alert' | 'settings' | 'services' | 'note'; id?: string } | null
+  modal: { kind: 'song' | 'custom' | 'alert' | 'settings' | 'services' | 'note' | 'bible-import' | 'theme'; id?: string } | null
 
   toast(text: string, kind?: Toast['kind']): void
   setModal(m: State['modal']): void
   loadAll(): Promise<void>
   updateSettings(patch: Partial<Settings>): Promise<void>
   setService(svc: Service, dirty?: boolean): void
-  addItem(item: ServiceItem, afterSelected?: boolean): void
+  addItem(item: ServiceItem, afterSelected?: boolean, at?: number): void
   updateItem(id: string, patch: Partial<ServiceItem>): void
   removeItem(id: string): void
   moveItem(id: string, to: number): void
@@ -75,11 +75,12 @@ export const useStore = create<State>((set, get) => ({
     set({ service: { ...svc, dirty } })
     call('live.setService', { items: svc.items, themeId: svc.themeId }).catch(() => {})
   },
-  addItem(item, afterSelected = false) {
+  addItem(item, afterSelected = false, at) {
     const { service, selectedItemId } = get()
     const items = [...service.items]
     const idx = afterSelected && selectedItemId ? items.findIndex((i) => i.id === selectedItemId) : -1
-    if (idx >= 0) items.splice(idx + 1, 0, item)
+    if (at !== undefined) items.splice(Math.max(0, Math.min(at, items.length)), 0, item)
+    else if (idx >= 0) items.splice(idx + 1, 0, item)
     else items.push(item)
     get().setService({ ...service, items })
     set({ selectedItemId: item.id })

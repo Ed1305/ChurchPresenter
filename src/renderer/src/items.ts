@@ -24,3 +24,11 @@ export function customItem(c: CustomSlideSet): ServiceItem {
     payload: { slides: customToSlides(c), footer: c.credits ? [c.credits] : [], contentThemeId: c.themeId }
   }
 }
+
+export interface PictureRow { id: string; name: string; path: string; group: string }
+export function picturesItem(rows: PictureRow[], title: string): ServiceItem {
+  return {
+    id: crypto.randomUUID(), kind: 'image', refId: null, title, notes: '', themeId: null,
+    payload: { slides: rows.map((r) => ({ label: r.name, text: '', image: r.path })), footer: [] }
+  }
+}

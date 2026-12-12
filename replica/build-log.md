@@ -29,6 +29,29 @@ Format: screen | date | status | what is missing | what was harder than expected
 | **S27 verse detection** | 2026-12-13 | partial | run on real hardware with a real mic | bilingual parser: number words (incl. soixante-dix, quatre-vingt-dix-neuf, septante, nonante), ordinals (first/premier/1re), ranges (to/à/jusqu’au), context carry-over (“Romans 8 … verse 28”), fuzzy book names, French “un/une” as article, single-chapter books. 61 unit tests. The Whisper model download could not be exercised from the build sandbox (Hugging Face blocked there). |
 | **S28 listening settings** | 2026-12-13 | done | — | engine (offline Whisper / Deepgram), model size, mic, threshold, Bible per language, encrypted API key |
 
+## Round 2 (2026-12-13): all 30 must-haves, OBS, network devices
+
+| ID | date | status | missing | notes |
+| --- | --- | --- | --- | --- |
+| LAN server | 2026-12-13 | done | — | http + WebSocket on port 4316; same React pages run in any browser through a WebSocket bridge that reconnects by itself |
+| OBS overlay `#/obs` | 2026-12-13 | done | — | transparent background, its own theme (e.g. Lower third); verified in Chrome showing the live slide |
+| S14 stage view | 2026-12-13 | done | — | now also on tablets/TVs over Wi-Fi |
+| S16–S18 phone remote | 2026-12-13 | partial | search and themes pages | service, slides, prev/next, blank, alerts; optional PIN; verified: phone Next moved the projector |
+| S06 Bible import | 2026-12-13 | done | — | OSIS (container and milestone verses), Zefania, OpenSong, CSV, .json.gz; notes and cross-references stripped; 8 tests |
+| S01b pick from lists | 2026-12-13 | done | — | |
+| S01i / S09 themes | 2026-12-13 | done | import/export | manager with previews, editor with live preview: gradient/picture/video backgrounds, outline, shadow, positions |
+| auto-split | 2026-12-13 | done | — | long lyrics split into balanced line groups, long verses at sentence boundaries; 4th Bible layout; 6 tests |
+| S01h service | 2026-12-13 | done | — | drag from library, expand to slides, go live on any slide, rename, .cpservice files with pictures inside |
+| S01a songs | 2026-12-13 | done | maintenance dialog | 9 search fields, topics + songbook in the editor, import OpenLyrics / SongSelect / text (4 tests) |
+| S01d pictures | 2026-12-13 | done | replace live background | groups, multi-select into one slideshow |
+| S01e audio/video | — | not started | everything | next |
+
+Harder than expected (round 2):
+- **Local pictures in Electron.** A custom `cpmedia:` URL with an empty host got its path folded into the host and lower-cased, so every picture was blank. Caught by the end-to-end run; fixed with a fixed host and the handler now only serves the app's own media folder.
+- **OBS needs real HTTP.** OBS's Browser Source can't use Electron's IPC, so the app runs a small web server and the pages switch to a WebSocket bridge automatically.
+
+Verified (round 2): 88 unit tests; real Electron run plus Chrome as OBS, phone (390 px) and stage clients; Bible import end to end; theme edit and save; pictures live; song import; service file saved, reopened with pictures; PIN screen. Screens in `replica/clone-screens/`. Parity 86.8 / 100, must-haves 30 of 30 (`replica/parity.md`).
+
 Bigger than it looked:
 - **French numbers.** “trois seize” is two numbers but “soixante seize” is one (76), and “un verset” is an article, not the number 1. The number parser decides where one number ends and the next begins; tested both ways.
 - **Electron and unsaved changes.** A web-style “are you sure?” on close blocks the window silently in Electron. The main process now shows a real Windows dialog.

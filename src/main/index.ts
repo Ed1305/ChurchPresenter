@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, screen, shell } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { DisplayInfo } from '@shared/types'
 import { openDb } from './db'
@@ -9,6 +11,11 @@ import { seed } from './db/seed'
 import { createApi } from './ipc'
 import { LiveController } from './live'
 import { DeepgramStream } from './speech/deepgram'
+import { LanServer } from './lan'
+import { ImportError, parseCsvBible, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type ParsedBible } from './import/bibles'
+import { UserError, type BibleBundle } from './db/repos'
+import { parseSongFile } from './import/songs'
+import type { Service } from '@shared/types'
 
 const isDev = !app.isPackaged
 let consoleWin: BrowserWindow | null = null
@@ -44,8 +51,11 @@ const webPrefs = () => ({
   backgroundThrottling: false // the projector and loop timers must not slow down when unfocused
 })
 
+let lan: LanServer | null = null
+const LAN_EVENTS = new Set(['live:state', 'settings:changed'])
 function broadcast(channel: string, payload: unknown) {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload)
+  if (LAN_EVENTS.has(channel)) lan?.broadcast(channel, payload)
 }
 
 function listDisplays(): DisplayInfo[] {
@@ -110,7 +120,165 @@ app.whenReady().then(() => {
     load(stageWin, '/stage')
   }
 
+  const mediaDir = join(dataDir, 'media')
+  mkdirSync(mediaDir, { recursive: true })
+  const parsed = new Map<string, ParsedBible>()
+  const parseBible = (format: BibleFormat, paths: string[]): ParsedBible => {
+    const key = `${format}|${paths.join('|')}`
+    const hit = parsed.get(key)
+    if (hit) return hit
+    if (!paths.length) throw new UserError('Pick a file first.')
+    let r: ParsedBible
+    try {
+      const text = (p: string) => readFileSync(p, 'utf8')
+      if (format === 'bundle') {
+        const bundle = JSON.parse(gunzipSync(readFileSync(paths[0])).toString('utf8')) as BibleBundle
+        r = { bundle, verses: bundle.books.reduce((n, b) => n + b.chapters.reduce((m, c) => m + c.filter(Boolean).length, 0), 0), warnings: [] }
+      } else if (format === 'csv') {
+        if (paths.length !== 2) throw new UserError('CSV Bibles come as two files: pick the books file and the verses file together.')
+        const [a, b] = paths.map(text)
+        // the books file is the shorter one
+        r = a.length <= b.length ? parseCsvBible(a, b) : parseCsvBible(b, a)
+      } else {
+        const xml = text(paths[0])
+        const sniffed = sniffFormat(xml.slice(0, 4000))
+        const fmt = sniffed && sniffed !== format ? sniffed : format
+        r = fmt === 'osis' ? parseOsis(xml) : fmt === 'zefania' ? parseZefania(xml) : parseOpenSong(xml)
+      }
+    } catch (e) {
+      if (e instanceof UserError) throw e
+      if (e instanceof ImportError) throw new UserError(e.message)
+      throw new UserError(`That file could not be read: ${(e as Error).message}`)
+    }
+    parsed.set(key, r)
+    return r
+  }
+
+  const startLan = async () => {
+    const s = repos.settings.get().lan
+    if (!s.enabled) { await lan?.stop(); return lan?.info }
+    lan ??= new LanServer({
+      rendererDir: join(__dirname, '../renderer'),
+      mediaDir,
+      devUrl: isDev ? process.env.ELECTRON_RENDERER_URL : undefined,
+      call: (m, a) => call(m, a),
+      getPin: () => repos.settings.get().lan.pin
+    })
+    const info = await lan.start(s.port)
+    if (info.error) console.warn('[lan]', info.error)
+    return info
+  }
+
   const { call } = createApi(repos, live, {
+    onSettings(patch) { if ('lan' in patch) void startLan() },
+    extra: {
+      'lan.info': () => lan?.info ?? { running: false, port: 0, urls: [], clients: 0 },
+      'lan.restart': () => startLan(),
+      async 'media.pickBackground'(kind: 'image' | 'video') {
+        const r = await dialog.showOpenDialog(consoleWin!, {
+          title: kind === 'video' ? 'Choose a background video' : 'Choose a background picture',
+          properties: ['openFile'],
+          filters: kind === 'video' ? [{ name: 'Video', extensions: ['mp4', 'webm', 'mov', 'm4v'] }] : [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+        })
+        if (r.canceled || !r.filePaths[0]) return null
+        const dest = join(mediaDir, `${crypto.randomUUID()}${extname(r.filePaths[0]).toLowerCase()}`)
+        copyFileSync(r.filePaths[0], dest)
+        return dest
+      },
+      'media.list': (kind: 'image' | 'audio' | 'video') => repos.media.list(kind),
+      'media.delete': (ids: string[]) => repos.media.delete(ids),
+      'media.setGroup': (ids: string[], group: string) => repos.media.setGroup(ids, group),
+      async 'media.import'(kind: 'image', group: string) {
+        const r = await dialog.showOpenDialog(consoleWin!, {
+          title: 'Add pictures', properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+        })
+        if (r.canceled) return 0
+        repos.media.add(r.filePaths.map((f) => {
+          const dest = join(mediaDir, `${crypto.randomUUID()}${extname(f).toLowerCase()}`)
+          copyFileSync(f, dest)
+          return { kind, name: basename(f).replace(/\.[^.]+$/, ''), path: dest, group }
+        }))
+        return r.filePaths.length
+      },
+      async 'songs.importFiles'() {
+        const r = await dialog.showOpenDialog(consoleWin!, {
+          title: 'Import songs', properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Songs (OpenLyrics, SongSelect, text)', extensions: ['xml', 'txt', 'usr'] }, { name: 'All files', extensions: ['*'] }]
+        })
+        if (r.canceled) return null
+        const report = { imported: [] as string[], skipped: [] as { file: string; reason: string }[] }
+        for (const f of r.filePaths) {
+          const name = basename(f)
+          try {
+            const buf = readFileSync(f)
+            // SongSelect sometimes saves UTF-16
+            const raw = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8').replace(/^\uFEFF/, '')
+            const song = parseSongFile(raw, name)
+            if (repos.songs.exists(song.title)) { report.skipped.push({ file: name, reason: `“${song.title}” is already in the library` }); continue }
+            repos.songs.save(song)
+            report.imported.push(song.title)
+          } catch (e) {
+            report.skipped.push({ file: name, reason: (e as Error).message })
+          }
+        }
+        return report
+      },
+      async 'services.exportFile'(svc: Service) {
+        const r = await dialog.showSaveDialog(consoleWin!, {
+          title: 'Save the service as a file', defaultPath: `${svc.name.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'Service'}.cpservice`,
+          filters: [{ name: 'ChurchPresenter service', extensions: ['cpservice'] }]
+        })
+        if (r.canceled || !r.filePath) return null
+        // pictures travel inside the file so the service opens on another computer
+        const files: Record<string, string> = {}
+        for (const it of svc.items) for (const sl of it.payload.slides) {
+          if (sl.image && existsSync(sl.image)) files[basename(sl.image)] = readFileSync(sl.image).toString('base64')
+        }
+        writeFileSync(r.filePath, JSON.stringify({ format: 'churchpresenter-service', version: 1, service: { ...svc, dirty: undefined }, files }))
+        return r.filePath
+      },
+      async 'services.importFile'() {
+        const r = await dialog.showOpenDialog(consoleWin!, { title: 'Open a service file', properties: ['openFile'], filters: [{ name: 'ChurchPresenter service', extensions: ['cpservice'] }] })
+        if (r.canceled || !r.filePaths[0]) return null
+        let data: { format?: string; service?: Service; files?: Record<string, string> }
+        try { data = JSON.parse(readFileSync(r.filePaths[0], 'utf8')) } catch { throw new UserError('That file is not a ChurchPresenter service.') }
+        if (data.format !== 'churchpresenter-service' || !data.service) throw new UserError('That file is not a ChurchPresenter service.')
+        for (const [name, b64] of Object.entries(data.files ?? {})) {
+          const dest = join(mediaDir, basename(name))
+          if (!existsSync(dest)) writeFileSync(dest, Buffer.from(b64, 'base64'))
+        }
+        const svc = data.service
+        for (const it of svc.items) for (const sl of it.payload.slides) if (sl.image) sl.image = join(mediaDir, basename(sl.image))
+        // a new id, so opening a file never overwrites a saved service
+        return { ...svc, id: crypto.randomUUID() }
+      },
+      async 'bibles.pickFiles'(format: BibleFormat) {
+        const filters = format === 'csv' ? [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+          : format === 'bundle' ? [{ name: 'ChurchPresenter Bible', extensions: ['gz'] }]
+          : [{ name: 'Bible XML', extensions: ['xml', 'osis', 'zef', 'txt'] }, { name: 'All files', extensions: ['*'] }]
+        const r = await dialog.showOpenDialog(consoleWin!, { title: 'Choose the Bible file', properties: format === 'csv' ? ['openFile', 'multiSelections'] : ['openFile'], filters })
+        return r.canceled ? [] : r.filePaths
+      },
+      'bibles.inspect'(format: BibleFormat, paths: string[]) {
+        const r = parseBible(format, paths)
+        const { books, ...meta } = r.bundle
+        return { ...meta, books: books.length, verses: r.verses, warnings: r.warnings }
+      },
+      'bibles.import'(format: BibleFormat, paths: string[], meta: Pick<BibleBundle, 'name' | 'abbreviation' | 'language' | 'copyright'>) {
+        const r = parseBible(format, paths)
+        if (!meta.name?.trim()) throw new UserError('Give the Bible a name.')
+        if (!meta.abbreviation?.trim()) throw new UserError('Give the Bible a short name, such as LSG.')
+        const info = repos.bibles.importBundle({ ...r.bundle, ...meta, name: meta.name.trim(), abbreviation: meta.abbreviation.trim().toUpperCase() })
+        parsed.clear()
+        // first Bible in a language becomes the verse-detection Bible for that language
+        const s = repos.settings.get()
+        if (info.language === 'fr' && !s.detect.bibleFr) repos.settings.set({ detect: { ...s.detect, bibleFr: info.id } })
+        if (info.language === 'en' && !s.detect.bibleEn) repos.settings.set({ detect: { ...s.detect, bibleEn: info.id } })
+        broadcast('settings:changed', repos.settings.get())
+        return info
+      }
+    },
     listDisplays,
     openDisplay,
     closeDisplay: () => { displayWin?.close() },
@@ -134,10 +302,14 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('api', (_e, method: string, args: unknown[]) => call(method, args))
+  void startLan()
   ipcMain.on('speech:audio', (_e, chunk: ArrayBuffer) => deepgram?.send(chunk))
 
   protocol.handle('cpmedia', (req) => {
-    const p = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''))
+    // cpmedia://local/<encoded absolute path>; only files the app copied into its media folder
+    const p = resolve(decodeURIComponent(new URL(req.url).pathname.replace(/^\//, '')))
+    const inside = (process.platform === 'win32' ? p.toLowerCase() : p).startsWith((process.platform === 'win32' ? mediaDir.toLowerCase() : mediaDir) + sep)
+    if (!inside || !existsSync(p)) return new Response('Not found', { status: 404 })
     return net.fetch(pathToFileURL(p).toString())
   })
 
@@ -168,3 +340,4 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => app.quit())
+app.on('before-quit', () => { void lan?.stop() })

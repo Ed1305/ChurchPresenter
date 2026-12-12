@@ -6,7 +6,7 @@ import { call } from '../api'
 import { Modal } from '../components/Modal'
 import { attempt, useStore } from '../store'
 
-const blank = (): SongInput => ({ title: '', alternateTitle: '', verses: [{ type: 'V', number: 1, text: '' }], verseOrder: '', authors: [], copyright: '', ccliNumber: '', comments: '', themeId: null })
+const blank = (): SongInput => ({ title: '', alternateTitle: '', verses: [{ type: 'V', number: 1, text: '' }], verseOrder: '', authors: [], copyright: '', ccliNumber: '', comments: '', themeId: null, topics: [], songbook: '', songbookEntry: '' })
 
 /** S03 + S04: create or edit a song. */
 export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
@@ -14,13 +14,14 @@ export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
   const toast = useStore((s) => s.toast)
   const [song, setSong] = useState<SongInput>(blank)
   const [authors, setAuthors] = useState('')
+  const [topics, setTopics] = useState('')
   const [paste, setPaste] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
-    attempt(() => call<Song>('songs.get', id)).then((s) => { if (s) { setSong(s); setAuthors(s.authors.join(', ')) } })
+    attempt(() => call<Song>('songs.get', id)).then((s) => { if (s) { setSong(s); setAuthors(s.authors.join(', ')); setTopics(s.topics.join(', ')) } })
   }, [id])
 
   const check = useMemo(() => checkVerseOrder(song.verses, song.verseOrder), [song.verses, song.verseOrder])
@@ -40,7 +41,8 @@ export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
     if (dupLabels.size) { setError(`Two verses share the label ${[...dupLabels][0]}. Change one of the numbers.`); return }
     setSaving(true)
     try {
-      await call('songs.save', { ...song, authors: authors.split(/[,;]/).map((a) => a.trim()).filter(Boolean) })
+      const list = (x: string) => x.split(/[,;]/).map((a) => a.trim()).filter(Boolean)
+      await call('songs.save', { ...song, authors: list(authors), topics: list(topics) })
       toast(`Saved “${song.title.trim()}”`, 'success')
       onClose()
     } catch (e) { setError((e as Error).message) } finally { setSaving(false) }
@@ -91,7 +93,7 @@ export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
             <select className="select" aria-label={`Type of part ${i + 1}`} value={v.type} onChange={(e) => setVerse(i, { type: e.target.value as VerseType, number: nextNumber(e.target.value as VerseType) })}>
               {VERSE_TYPES.map((t) => <option key={t} value={t}>{VERSE_TYPE_LABEL[t]}</option>)}
             </select>
-            <input className="input" style={{ width: 64 }} type="number" min={1} aria-label={`Number of part ${i + 1}`} value={v.number} onChange={(e) => setVerse(i, { number: Math.max(1, Number(e.target.value) || 1) })} />
+            <input className="input num-input" type="number" min={1} aria-label={`Number of part ${i + 1}`} value={v.number} onChange={(e) => setVerse(i, { number: Math.max(1, Number(e.target.value) || 1) })} />
             <span className={`chip${dupLabels.has(verseLabel(v)) ? ' live' : ''}`}>{verseLabel(v)}</span>
             <span className="grow" />
             <button className="btn icon ghost" aria-label="Insert a split point" title={`Insert a split point (${SPLIT_MARK}) for long verses`} onClick={() => setVerse(i, { text: `${v.text.trimEnd()}\n${SPLIT_MARK}\n` })}><Scissors /></button>
@@ -114,6 +116,11 @@ export function SongEditor({ id, onClose }: { id?: string; onClose(): void }) {
             <button className="btn" aria-label="Insert copyright symbol" onClick={() => set({ copyright: `© ${song.copyright}`.trim() })}>©</button></div></label>
         <label className="field"><span>CCLI song number</span>
           <input className="input" value={song.ccliNumber} onChange={(e) => set({ ccliNumber: e.target.value })} /></label>
+        <label className="field"><span>Topics, separated by commas (e.g. Easter, Worship)</span>
+          <input className="input" value={topics} onChange={(e) => setTopics(e.target.value)} /></label>
+        <label className="field"><span>Songbook and number</span>
+          <div className="row"><input className="input grow" placeholder="Songbook" value={song.songbook ?? ''} onChange={(e) => set({ songbook: e.target.value })} />
+            <input className="input num-input" placeholder="No." aria-label="Number in songbook" value={song.songbookEntry ?? ''} onChange={(e) => set({ songbookEntry: e.target.value })} /></div></label>
       </div>
       <label className="field"><span>Notes (not shown on screen)</span>
         <textarea className="textarea" rows={2} value={song.comments} onChange={(e) => set({ comments: e.target.value })} /></label>
