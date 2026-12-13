@@ -4,7 +4,7 @@
 import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { backgroundCss, DEFAULT_THEME } from '@shared/theme'
 import { renderTags } from '@shared/tags'
-import type { BlankMode, LiveState, Slide, ThemeData } from '@shared/types'
+import type { BlankMode, LiveState, PictureFit, Slide, ThemeData } from '@shared/types'
 import { mediaUrl } from '../api'
 
 import { BASE_H, BASE_W, canvasWidthFor } from '@shared/screen'
@@ -30,9 +30,11 @@ interface Props {
   backgroundAudio?: string
   /** called with the file length when known, and when playback reaches the end */
   onMediaReport?(duration: number, ended: boolean): void
+  /** how a picture slide meets the screen's shape */
+  pictureFit?: PictureFit
 }
 
-export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label, transparent, media, muted = true, onMediaReport, backgroundAudio }: Props) {
+export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, fullscreen, outline, label, transparent, media, muted = true, onMediaReport, backgroundAudio, pictureFit = 'whole' }: Props) {
   const frame = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
   const t = theme ?? DEFAULT_THEME
@@ -63,7 +65,14 @@ export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, 
           <video className="layer" src={mediaUrl(t.background.path)} autoPlay loop muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%' }} />
         )}
         {showText && slide?.image && (
-          <img className="layer" src={mediaUrl(slide.image)} alt="" style={{ objectFit: 'contain', width: '100%', height: '100%' }} />
+          <>
+            {/* a picture never shows the theme behind it: black, then (whole) a soft blurred copy fills the screen's edges */}
+            {!transparent && <div className="layer" style={{ background: '#000' }} />}
+            {!transparent && pictureFit === 'whole' && (
+              <img className="layer" src={mediaUrl(slide.image)} alt="" aria-hidden style={{ objectFit: 'cover', width: '100%', height: '100%', filter: 'blur(40px) brightness(0.45)', transform: 'scale(1.1)' }} />
+            )}
+            <img className="layer" src={mediaUrl(slide.image)} alt="" style={{ objectFit: pictureFit === 'fill' ? 'cover' : 'contain', width: '100%', height: '100%' }} />
+          </>
         )}
         {backgroundAudio && !slide?.media && (
           <MediaLayer key={backgroundAudio} src={{ path: backgroundAudio, kind: 'audio' }} visible={false} media={media} muted={muted} onReport={onMediaReport} />

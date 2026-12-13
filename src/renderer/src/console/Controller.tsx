@@ -35,7 +35,7 @@ export function Controller({ which }: { which: 'preview' | 'live' }) {
       </div>
       <div className="ctl-screen">
         <SlideRender outline slide={slides[c?.slide ?? 0] ?? null} footer={item?.payload.footer} theme={isLive ? withBackground(c?.theme ?? null, live?.backgroundOverride ?? null) : c?.theme ?? null}
-          blank={isLive ? blank : 'none'} alert={alert} label={isLive ? 'Live output' : 'Preview'}
+          blank={isLive ? blank : 'none'} alert={alert} label={isLive ? 'Live output' : 'Preview'} pictureFit={settings?.pictureFit}
           media={isLive ? live?.media : undefined}
           backgroundAudio={isLive ? item?.payload.backgroundAudio : undefined}
           // sound comes from the output screen; with the output closed the console plays it instead

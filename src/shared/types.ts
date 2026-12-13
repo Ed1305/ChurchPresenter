@@ -130,6 +130,7 @@ export interface DisplayInfo { id: number; label: string; width: number; height:
 
 // ---------- settings ----------
 /** suggest: card only; auto-preview: card + load into Preview. Nothing goes live without the operator. */
+export type PictureFit = 'whole' | 'fill'
 export type DetectMode = 'suggest' | 'auto-preview'
 export type DetectEngine = 'local' | 'cloud'
 export interface Settings {
@@ -146,6 +147,8 @@ export interface Settings {
   dualLanguage: boolean
   /** theme every Bible passage uses (at the default "song's own theme" level); null = the usual theme */
   scriptureThemeId: string | null
+  /** pictures on the projector: 'whole' shows all of it (soft blurred edges fill the rest), 'fill' covers the screen (edges may be cut) */
+  pictureFit: PictureFit
   themeDefaultsVersion: number
   /** bundled Bibles already installed once (so a Bible you remove is not put back) */
   bundledInstalled: string[]

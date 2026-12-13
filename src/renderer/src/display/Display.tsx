@@ -46,7 +46,7 @@ export function Display({ obs = false }: { obs?: boolean }) {
   const transparent = obs && (settings?.obs.transparent ?? true)
   return (
     <SlideRender fullscreen slide={slide} footer={c?.item?.payload.footer} theme={obsTheme ?? withBackground(c?.theme ?? null, live?.backgroundOverride ?? null)}
-      blank={live?.blank ?? 'none'} alert={alert} transparent={transparent}
+      blank={live?.blank ?? 'none'} alert={alert} transparent={transparent} pictureFit={settings?.pictureFit}
       media={live?.media} muted={obs} backgroundAudio={c?.item?.payload.backgroundAudio} onMediaReport={obs ? undefined : (d, ended) => { call('live.mediaReport', d, ended).catch(() => {}) }} />
   )
 }
