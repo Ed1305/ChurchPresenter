@@ -7,6 +7,7 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import { readFile, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { networkInterfaces } from 'node:os'
+import { pickLanAddresses } from '@shared/net'
 import { basename, extname, join, normalize, sep } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 
@@ -143,9 +144,9 @@ export class LanServer {
 }
 
 export function lanUrls(port: number): string[] {
-  const out: string[] = []
+  const ips: string[] = []
   for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(`http://${a.address}:${port}`)
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) ips.push(a.address)
   }
-  return [`http://localhost:${port}`, ...out]
+  return [`http://localhost:${port}`, ...pickLanAddresses(ips).map((ip) => `http://${ip}:${port}`)]
 }
