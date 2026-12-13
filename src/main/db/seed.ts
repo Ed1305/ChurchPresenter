@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { SCRIPTURE_CLEAN_THEME } from '@shared/theme'
+import { SCRIPTURE_CLEAN_THEME, SCRIPTURE_FOOTER_SIZE, SCRIPTURE_TEXT_SIZE } from '@shared/theme'
 import type { SongInput } from '@shared/types'
 import type { BibleBundle, Repos } from './repos'
 
@@ -96,5 +96,14 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
     const found = repos.themes.list().find((t) => t.name.toLowerCase() === SCRIPTURE_CLEAN_THEME.name.toLowerCase())
     const theme = found ?? repos.themes.save({ name: SCRIPTURE_CLEAN_THEME.name, data: SCRIPTURE_CLEAN_THEME.data })
     repos.settings.set({ themeDefaultsVersion: 1, scriptureThemeId: theme.id })
+  }
+
+  // theme defaults v2: bigger scripture text for the back of the hall (only if the sizes were never changed)
+  if (repos.settings.get().themeDefaultsVersion < 2) {
+    const t = repos.themes.list().find((x) => x.name.toLowerCase() === SCRIPTURE_CLEAN_THEME.name.toLowerCase())
+    if (t && t.data.main.size === 64) {
+      repos.themes.save({ id: t.id, name: t.name, data: { ...t.data, main: { ...t.data.main, size: SCRIPTURE_TEXT_SIZE }, footer: { ...t.data.footer, size: t.data.footer.size === 28 ? SCRIPTURE_FOOTER_SIZE : t.data.footer.size } } })
+    }
+    repos.settings.set({ themeDefaultsVersion: 2 })
   }
 }

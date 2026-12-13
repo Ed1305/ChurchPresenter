@@ -92,7 +92,9 @@ describe('repositories (with bundled Bibles)', () => {
     const range = r.bibles.lookup(s.detect.bibleEn!, { book: 19, chapter: 23 }, s.detect.bibleFr)
     const slides = bibleToSlides(range, 'verse-per-slide', true)
     expect(slides).toHaveLength(6)
-    expect(slides[0].text).toMatch(/\{it\}/)
+    // second version underneath, upright, with its own verse number
+    expect(slides[0].text).toMatch(/\n\n\{su\}1\{\/su\} /)
+    expect(slides[0].text).not.toMatch(/\{it\}/)
   })
 
   it('rejects a bad verse order and saves services', () => {
@@ -128,13 +130,29 @@ describe('repositories (with bundled Bibles)', () => {
 
   it('uses the clean scripture theme in the bundled font for Bible passages', () => {
     const s = r.settings.get()
-    expect(s.themeDefaultsVersion).toBe(1)
+    expect(s.themeDefaultsVersion).toBe(2)
     const t = r.themes.get(s.scriptureThemeId!)
     expect(t?.name).toBe('Scripture (clean)')
     expect(t?.data.main.family).toBe('Source Sans 3')
     // running the seed again does not add a second copy
     seed(r, join(__dirname, '../../../resources/bibles'), () => {})
     expect(r.themes.list().filter((x) => x.name === 'Scripture (clean)')).toHaveLength(1)
+  })
+
+  it('makes the scripture text bigger on a PC that already had the clean theme, unless it was changed', () => {
+    const t = r.themes.get(r.settings.get().scriptureThemeId!)!
+    expect(t.data.main.size).toBe(88)
+    // a PC that got v1 (size 64) before this update
+    r.themes.save({ id: t.id, name: t.name, data: { ...t.data, main: { ...t.data.main, size: 64 }, footer: { ...t.data.footer, size: 28 } } })
+    r.settings.set({ themeDefaultsVersion: 1 })
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    expect(r.themes.get(t.id)!.data.main.size).toBe(88)
+    expect(r.themes.get(t.id)!.data.footer.size).toBe(34)
+    // a size the operator picked themselves is kept
+    r.themes.save({ id: t.id, name: t.name, data: { ...t.data, main: { ...t.data.main, size: 70 } } })
+    r.settings.set({ themeDefaultsVersion: 1 })
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    expect(r.themes.get(t.id)!.data.main.size).toBe(70)
   })
 
 })

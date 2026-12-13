@@ -63,7 +63,7 @@ export function bibleToSlides(range: VerseRange, layout: BibleLayout, showNumber
   if (layout === 'verse-per-slide' || second) {
     return range.verses.flatMap((v) => {
       const s = secondText(v.verse)
-      if (s) return [{ label: label(v.verse), text: `${num(v.verse)}${v.text}\n\n{it}${s}{/it}` }]
+      if (s) return [{ label: label(v.verse), text: `${num(v.verse)}${v.text}\n\n${num(v.verse)}${s}` }]
       // a very long verse (Esther 8:9) is split over two or more slides
       return autoSplit(v.text, { maxChars: MAX_CHARS }).map((t, i) => ({ label: label(v.verse), text: i === 0 ? `${num(v.verse)}${t}` : t }))
     })
