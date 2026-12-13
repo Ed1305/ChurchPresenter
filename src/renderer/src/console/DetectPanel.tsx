@@ -74,6 +74,9 @@ function Transcript({ st, model }: { st: ReturnType<typeof detectEngine.useStatu
         </div>
       )}
       {st.state === 'error' && <div className="transcript field-error">{st.message}</div>}
+      {(st.state === 'listening' || st.state === 'loading-model') && st.quiet && (
+        <div className="transcript field-warn">No sound is reaching ChurchPresenter from the microphone. Check that the right microphone is picked in Listening settings, that it isn't muted, and that Windows allows desktop apps to use it.</div>
+      )}
       {st.state === 'listening' && (
         <div className="transcript">{st.transcript ? <span>“{st.transcript}”</span> : <span className="interim">Listening{st.device ? ` (${st.device === 'cloud' ? 'cloud' : st.device === 'webgpu' ? 'graphics card' : 'processor'})` : ''}. References like “John chapter 3 verse 16” or “Jean trois seize” appear below.</span>}</div>
       )}

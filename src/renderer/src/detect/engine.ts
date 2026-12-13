@@ -19,12 +19,15 @@ export interface EngineStatus {
   transcript: string // most recent recognised words
   device?: string
   unseen: number
+  /** listening, but no sound has reached the app from the microphone for a while */
+  quiet?: boolean
 }
 
 const SAMPLE_RATE = 16000
 const WINDOW_S = 6 // seconds of audio given to Whisper each time
 const STEP_S = 2 // how often a new window is transcribed
 const GATE = 0.012 // RMS below this is treated as silence
+const QUIET_MS = 8000 // this long with no sound at all from the mic: tell the operator
 
 const WORKLET = `
 class Tap extends AudioWorkletProcessor {
@@ -57,6 +60,7 @@ class Engine {
   private seq = 0
   private offTranscript: (() => void) | null = null
   private settings: Settings['detect'] | null = null
+  private lastSound = 0
 
   // ---------- subscription (React) ----------
   private emit(patch: Partial<EngineStatus>) {
@@ -86,7 +90,8 @@ class Engine {
       })
     } catch (e) {
       const name = (e as DOMException).name
-      this.emit({ state: 'error', message: name === 'NotFoundError' || name === 'OverconstrainedError' ? 'That microphone is not connected. Pick another one in Listening settings.' : 'The microphone could not be opened. Check that Windows allows apps to use it.' })
+      console.error('[listening] microphone', name, (e as Error).message)
+      this.emit({ state: 'error', message: name === 'NotFoundError' || name === 'OverconstrainedError' ? 'That microphone is not connected. Pick another one in Listening settings.' : 'The microphone could not be opened. In Windows Settings > Privacy & security > Microphone, turn on "Let desktop apps access your microphone".' })
       return
     }
     try {
@@ -119,7 +124,23 @@ class Engine {
       await call('detect.cloudStart', settings.detect.language)
     } else {
       this.emit({ state: 'loading-model', progress: 0 })
-      this.worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module' })
+      try {
+        this.worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module' })
+      } catch (e) {
+        console.error('[listening] speech engine could not start', e)
+        this.stop()
+        this.emit({ state: 'error', message: `The speech engine could not start (${(e as Error).message}).` })
+        return
+      }
+      // a worker that fails to load reports here, not through onmessage; without this the panel
+      // would sit on "Loading the speech model" for ever
+      this.worker.onerror = (ev) => {
+        ev.preventDefault?.()
+        const why = ev.message || 'the engine files could not be loaded'
+        console.error('[listening] speech engine failed', why)
+        this.stop()
+        this.emit({ state: 'error', message: `The speech engine stopped (${why}). Try Start listening again; if it keeps failing, switch to Cloud in Listening settings.` })
+      }
       this.worker.onmessage = (ev) => {
         const m = ev.data
         if (m.type === 'progress') this.emit({ progress: m.progress })
@@ -129,6 +150,7 @@ class Engine {
           if (m.text) { this.emit({ transcript: m.text }); this.handleText(m.text) }
         } else if (m.type === 'error') {
           this.busy = false
+          console.error('[listening]', m.message)
           if (this.status.state === 'loading-model') {
             this.emit({ state: 'error', message: `The speech model could not be loaded (${m.message}). The first start needs internet to download it.` })
             this.stop(true)
@@ -151,7 +173,8 @@ class Engine {
     if (this.settings?.engine === 'cloud') call('detect.cloudStop').catch(() => {})
     this.busy = false
     this.ringFilled = 0
-    if (!keepError || this.status.state !== 'error') this.emit({ state: 'off', level: 0, progress: undefined })
+    this.lastSound = 0
+    if (!keepError || this.status.state !== 'error') this.emit({ state: 'off', level: 0, progress: undefined, quiet: false })
   }
 
   // ---------- audio ----------
@@ -159,7 +182,10 @@ class Engine {
     let sum = 0
     for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i]
     const rms = Math.sqrt(sum / chunk.length)
-    this.emit({ level: Math.min(1, rms * 8) })
+    const t = performance.now()
+    if (!this.lastSound || rms > 0.002) this.lastSound = t
+    const quiet = t - this.lastSound > QUIET_MS
+    this.emit(quiet === !!this.status.quiet ? { level: Math.min(1, rms * 8) } : { level: Math.min(1, rms * 8), quiet })
 
     if (this.settings?.engine === 'cloud') {
       const pcm = new Int16Array(chunk.length)
