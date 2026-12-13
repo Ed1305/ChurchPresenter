@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { VerseDetector, type SpeechLang } from '@shared/verse-detect/detector'
 import { formatRef, type ScriptureRef } from '@shared/verse-detect/parse'
+import { pairFor } from '@shared/verse-detect/pair'
 import { awaitingApproval, normalizeDetectMode, type DetectionHistoryRow } from '@shared/verse-detect/approval'
 import type { Settings, VerseRange } from '@shared/types'
 import { call, on } from '../api'
@@ -261,18 +262,6 @@ class Engine {
   }
 
   describe(card: DetectionCard) { return formatRef(card, card.language) }
-}
-
-/**
- * Which Bible(s) to show for a detected verse: the language that was spoken first, and the
- * other language underneath when "both languages" is on (Louis Segond + Berean Standard Bible).
- */
-export function pairFor(lang: SpeechLang, s: Settings): { bibleId: string | null; secondId: string | null } {
-  const fr = s.detect.bibleFr ?? null
-  const en = s.detect.bibleEn ?? null
-  const bibleId = (lang === 'fr' ? fr ?? en : en ?? fr) ?? s.defaultBibleId
-  const other = lang === 'fr' ? en : fr
-  return { bibleId, secondId: s.dualLanguage && other && other !== bibleId ? other : null }
 }
 
 export const detectEngine = new Engine()

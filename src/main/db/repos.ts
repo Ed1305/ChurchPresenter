@@ -26,6 +26,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultBibleId: null,
   secondBibleId: null,
   dualLanguage: true,
+  scriptureThemeId: null,
+  themeDefaultsVersion: 0,
   bundledInstalled: [],
   bibleDefaultsVersion: 0,
   ccliLicence: '',

@@ -125,4 +125,16 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.settings.get().detect.mode).toBe('suggest')
   })
 
+
+  it('uses the clean scripture theme in the bundled font for Bible passages', () => {
+    const s = r.settings.get()
+    expect(s.themeDefaultsVersion).toBe(1)
+    const t = r.themes.get(s.scriptureThemeId!)
+    expect(t?.name).toBe('Scripture (clean)')
+    expect(t?.data.main.family).toBe('Source Sans 3')
+    // running the seed again does not add a second copy
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    expect(r.themes.list().filter((x) => x.name === 'Scripture (clean)')).toHaveLength(1)
+  })
+
 })

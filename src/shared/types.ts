@@ -52,6 +52,8 @@ export interface FontSpec {
   size: number // px at 1080p; scaled to the output height
   lineSpacing: number // extra px between lines at 1080p
   bold: boolean
+  /** exact weight (e.g. 600 semibold); overrides bold when set */
+  weight?: number
   italic: boolean
   outline: { on: boolean; color: string; size: number }
   shadow: { on: boolean; color: string; size: number }
@@ -140,8 +142,11 @@ export interface Settings {
   showVerseNumbers: boolean
   defaultBibleId: string | null
   secondBibleId: string | null
-  /** show scripture in both languages: the spoken/searched one first, the other underneath */
+  /** show scripture in both languages: French on top, English underneath */
   dualLanguage: boolean
+  /** theme every Bible passage uses (at the default "song's own theme" level); null = the usual theme */
+  scriptureThemeId: string | null
+  themeDefaultsVersion: number
   /** bundled Bibles already installed once (so a Bible you remove is not put back) */
   bundledInstalled: string[]
   bibleDefaultsVersion: number

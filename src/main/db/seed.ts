@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { SCRIPTURE_CLEAN_THEME } from '@shared/theme'
 import type { SongInput } from '@shared/types'
 import type { BibleBundle, Repos } from './repos'
 
@@ -88,5 +89,12 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
       secondBibleId: lsg && bsb ? bsb.id : s.secondBibleId,
       detect: { ...s.detect, bibleFr: lsg?.id ?? s.detect.bibleFr, bibleEn: bsb?.id ?? s.detect.bibleEn }
     })
+  }
+
+  // theme defaults v1: a clean scripture theme in the bundled font, used for every Bible passage
+  if (repos.settings.get().themeDefaultsVersion < 1) {
+    const found = repos.themes.list().find((t) => t.name.toLowerCase() === SCRIPTURE_CLEAN_THEME.name.toLowerCase())
+    const theme = found ?? repos.themes.save({ name: SCRIPTURE_CLEAN_THEME.name, data: SCRIPTURE_CLEAN_THEME.data })
+    repos.settings.set({ themeDefaultsVersion: 1, scriptureThemeId: theme.id })
   }
 }
