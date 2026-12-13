@@ -8,9 +8,12 @@ files:
 extraResources:
   - from: resources/bibles
     to: bibles
+  - from: resources/icon.png
+    to: icon.png
 asarUnpack:
   - "**/node_modules/better-sqlite3/**"
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch: [x64]
