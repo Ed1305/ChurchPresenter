@@ -24,9 +24,9 @@ export interface EngineStatus {
 }
 
 const SAMPLE_RATE = 16000
-const WINDOW_S = 6 // seconds of audio given to Whisper each time
+const WINDOW_S = 10 // seconds of audio given to Whisper each time (Whisper pads to 30 s, so longer costs little)
 const STEP_S = 2 // how often a new window is transcribed
-const GATE = 0.012 // RMS below this is treated as silence
+const GATE = 0.006 // RMS below this (after the boost) is treated as silence; low so a distant speaker still counts
 const QUIET_MS = 8000 // this long with no sound at all from the mic: tell the operator
 
 const WORKLET = `
@@ -61,6 +61,7 @@ class Engine {
   private offTranscript: (() => void) | null = null
   private settings: Settings['detect'] | null = null
   private lastSound = 0
+  private boost: GainNode | null = null
 
   // ---------- subscription (React) ----------
   private emit(patch: Partial<EngineStatus>) {
@@ -85,7 +86,9 @@ class Engine {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId: settings.detect.micDeviceId ? { exact: settings.detect.micDeviceId } : undefined,
-          channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true
+          // echo cancellation and noise suppression treat a distant voice in a hall as noise, so they
+          // stay off unless asked; automatic gain lifts a quiet speaker
+          channelCount: 1, echoCancellation: false, noiseSuppression: !!settings.detect.cleanNoise, autoGainControl: true
         }
       })
     } catch (e) {
@@ -100,9 +103,15 @@ class Engine {
       await this.ctx.audioWorklet.addModule(url)
       URL.revokeObjectURL(url)
       const src = this.ctx.createMediaStreamSource(this.stream)
+      // cut hall rumble and handling noise below the voice, then apply the operator's boost
+      const highpass = this.ctx.createBiquadFilter()
+      highpass.type = 'highpass'
+      highpass.frequency.value = 90
+      this.boost = this.ctx.createGain()
+      this.boost.gain.value = clampBoost(settings.detect.micBoost)
       const tap = new AudioWorkletNode(this.ctx, 'cp-tap')
       tap.port.onmessage = (ev) => this.onAudio(ev.data as Float32Array)
-      src.connect(tap)
+      src.connect(highpass).connect(this.boost).connect(tap)
       // keep the graph pulling without making a sound
       const mute = this.ctx.createGain()
       mute.gain.value = 0
@@ -147,7 +156,11 @@ class Engine {
         else if (m.type === 'ready') this.emit({ state: 'listening', device: m.device, progress: undefined })
         else if (m.type === 'result') {
           this.busy = false
-          if (m.text) { this.emit({ transcript: m.text }); this.handleText(m.text) }
+          const texts = (m.texts ?? []) as { text: string; language: SpeechLang }[]
+          if (texts.length) {
+            this.emit({ transcript: texts.length > 1 ? texts.map((t) => `${t.language.toUpperCase()}: ${t.text}`).join('\n') : texts[0].text })
+            void (async () => { for (const t of texts) await this.handleText(t.text, t.language) })()
+          }
         } else if (m.type === 'error') {
           this.busy = false
           console.error('[listening]', m.message)
@@ -166,6 +179,7 @@ class Engine {
     this.stream = null
     this.ctx?.close().catch(() => {})
     this.ctx = null
+    this.boost = null
     this.worker?.terminate()
     this.worker = null
     this.offTranscript?.()
@@ -175,6 +189,11 @@ class Engine {
     this.ringFilled = 0
     this.lastSound = 0
     if (!keepError || this.status.state !== 'error') this.emit({ state: 'off', level: 0, progress: undefined, quiet: false })
+  }
+
+  /** Change the microphone boost while listening (the settings slider). */
+  setBoost(n: number) {
+    if (this.boost && this.ctx) this.boost.gain.setTargetAtTime(clampBoost(n), this.ctx.currentTime, 0.05)
   }
 
   // ---------- audio ----------
@@ -289,5 +308,7 @@ class Engine {
 
   describe(card: DetectionCard) { return formatRef(card, card.language) }
 }
+
+const clampBoost = (n: unknown) => Math.max(1, Math.min(8, Number(n) || 1))
 
 export const detectEngine = new Engine()

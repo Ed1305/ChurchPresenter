@@ -197,7 +197,8 @@ function parseAfterBook(tokens: string[], start: number, hit: BookHit, mode: Mod
     if (tokens[n] === ',' ) n++
     if (tokens[n] !== undefined && (tokens[n] === 'au' || tokens[n] === 'and' || tokens[n] === 'et')) n++
     if (tokens[n] !== undefined && VERSE_WORDS.has(tokens[n]) && isNum(tokens[n + 1])) { sepConf = 0.95; k = n + 1 }
-    else if (tokens[k] === ',' && mode === 'typed' && isNum(tokens[k + 1])) { sepConf = 0.85; k++ }
+    // "Jean 3, 16": the usual French way of writing chapter, verse (Whisper writes it like this too)
+    else if (tokens[k] === ',' && isNum(tokens[k + 1])) { sepConf = mode === 'typed' ? 0.85 : 0.8; k++ }
     else if (isNum(tokens[k])) { sepConf = mode === 'typed' ? 0.85 : explicit ? 0.85 : 0.75; }
   }
 

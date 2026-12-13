@@ -169,6 +169,10 @@ export interface Settings {
     bibleEn: string | null
     bibleFr: string | null
     micDeviceId: string | null
+    /** software gain on the microphone, 1 = as is */
+    micBoost: number
+    /** browser noise suppression: helps with a fan, but can swallow a distant speaker */
+    cleanNoise: boolean
     deepgramKeySet: boolean
   }
 }

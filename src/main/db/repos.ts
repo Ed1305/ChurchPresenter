@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customTags: [],
   detect: {
     engine: 'local', model: 'base', language: 'auto', mode: 'auto-preview', threshold: 0.7,
-    bibleEn: null, bibleFr: null, micDeviceId: null, deepgramKeySet: false
+    bibleEn: null, bibleFr: null, micDeviceId: null, micBoost: 1, cleanNoise: false, deepgramKeySet: false
   }
 }
 
