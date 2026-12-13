@@ -103,4 +103,26 @@ describe('repositories (with bundled Bibles)', () => {
     expect(svc.items).toHaveLength(1)
     expect(r.services.list()[0].itemCount).toBe(1)
   })
+
+  it('keeps detections for the history panel, newest first, with what was done', () => {
+    const base = { language: 'en' as const, phrase: 'john three sixteen', spokenText: 'john three sixteen', confidence: 0.92 }
+    r.detections.log({ ...base, id: 'h1', book: 43, chapter: 3, verseFrom: 16, at: Date.UTC(2026, 11, 13, 9) }, null)
+    r.detections.log({ ...base, id: 'h2', book: 45, chapter: 8, verseFrom: 28, verseTo: 30, language: 'fr', confidence: 0.8, at: Date.UTC(2026, 11, 13, 10) }, null)
+    r.detections.log({ ...base, id: 'h3', book: 19, chapter: 23, at: Date.UTC(2026, 11, 13, 11) }, null)
+    r.detections.setAction('h1', 'live')
+    const rows = r.detections.recent(10)
+    expect(rows.map((x) => x.id)).toEqual(['h3', 'h2', 'h1'])
+    expect(rows[1]).toMatchObject({ book: 45, chapter: 8, verseFrom: 28, verseTo: 30, language: 'fr', confidence: 0.8, action: 'none', phrase: 'john three sixteen' })
+    expect(rows[0].verseFrom).toBeUndefined() // a whole chapter (Psalm 23)
+    expect(rows[2].action).toBe('live')
+    expect(r.detections.recent(2)).toHaveLength(2)
+  })
+
+  it('never keeps the removed "go live automatically" mode', () => {
+    r.settings.set({ detect: { ...r.settings.get().detect, mode: 'auto-live' as never } })
+    expect(r.settings.get().detect.mode).toBe('auto-preview')
+    r.settings.set({ detect: { ...r.settings.get().detect, mode: 'suggest' } })
+    expect(r.settings.get().detect.mode).toBe('suggest')
+  })
+
 })

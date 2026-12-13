@@ -1,8 +1,10 @@
 // Live verse detection: microphone -> speech engine (offline Whisper or cloud Deepgram)
-// -> shared VerseDetector -> detection cards, with auto-preview / auto-live.
+// -> shared VerseDetector -> detection cards, optionally loaded into Preview. A detected verse
+// only reaches the projector when the operator approves it (a click, or the L key).
 import { useSyncExternalStore } from 'react'
 import { VerseDetector, type SpeechLang } from '@shared/verse-detect/detector'
-import { formatRef } from '@shared/verse-detect/parse'
+import { formatRef, type ScriptureRef } from '@shared/verse-detect/parse'
+import { awaitingApproval, normalizeDetectMode, type DetectionHistoryRow } from '@shared/verse-detect/approval'
 import type { Settings, VerseRange } from '@shared/types'
 import { call, on } from '../api'
 import { bibleItem } from '../items'
@@ -22,7 +24,6 @@ const SAMPLE_RATE = 16000
 const WINDOW_S = 6 // seconds of audio given to Whisper each time
 const STEP_S = 2 // how often a new window is transcribed
 const GATE = 0.012 // RMS below this is treated as silence
-const AUTO_LIVE_DELAY = 2000
 
 const WORKLET = `
 class Tap extends AudioWorkletProcessor {
@@ -55,7 +56,6 @@ class Engine {
   private seq = 0
   private offTranscript: (() => void) | null = null
   private settings: Settings['detect'] | null = null
-  private autoLiveTimers = new Map<string, number>()
 
   // ---------- subscription (React) ----------
   private emit(patch: Partial<EngineStatus>) {
@@ -150,8 +150,6 @@ class Engine {
     if (this.settings?.engine === 'cloud') call('detect.cloudStop').catch(() => {})
     this.busy = false
     this.ringFilled = 0
-    this.autoLiveTimers.forEach((t) => clearTimeout(t))
-    this.autoLiveTimers.clear()
     if (!keepError || this.status.state !== 'error') this.emit({ state: 'off', level: 0, progress: undefined })
   }
 
@@ -210,19 +208,20 @@ class Engine {
       useStore.getState().pushDetection(card)
       this.emit({ unseen: this.status.unseen + 1 })
       call('detect.log', d, useStore.getState().service.id).catch(() => {})
-      const mode = s.detect.mode
-      if (mode === 'auto-preview' || mode === 'auto-live') await this.act(card, 'preview', range)
-      if (mode === 'auto-live') {
-        const t = window.setTimeout(() => { this.autoLiveTimers.delete(card.id); this.act(card, 'live', range) }, AUTO_LIVE_DELAY)
-        this.autoLiveTimers.set(card.id, t)
-      }
+      // never straight to the projector: at most into Preview, then it waits for the operator
+      if (normalizeDetectMode(s.detect.mode) === 'auto-preview') await this.act(card, 'preview', range)
     }
   }
 
-  isPendingLive = (id: string) => this.autoLiveTimers.has(id)
-  cancelAutoLive(id: string) {
-    const t = this.autoLiveTimers.get(id)
-    if (t) { clearTimeout(t); this.autoLiveTimers.delete(id); this.emit({}) }
+  /** The verse waiting for the operator's approval, if any (the newest detection). */
+  awaiting(): DetectionCard | null { return awaitingApproval(useStore.getState().detections) }
+
+  /** The operator approved the waiting verse (button or L key): put it on the projector. */
+  async approve(): Promise<DetectionCard | null> {
+    const card = this.awaiting()
+    if (!card) return null
+    await this.act(card, 'live')
+    return card
   }
 
   /** Preview / live / add a detected verse (also used by the card buttons). */
@@ -237,8 +236,19 @@ class Engine {
     call('detect.action', card.id, status).catch(() => {})
   }
 
+  /** Preview or go live with an earlier detection from the history panel. */
+  async showFromHistory(row: DetectionHistoryRow, action: 'preview' | 'live') {
+    const s = useStore.getState().settings!
+    const { bibleId, secondId } = pairFor(row.language, s)
+    if (!bibleId) throw new Error('No Bible is installed for this language. Add one in Settings.')
+    const ref: ScriptureRef = { book: row.book, chapter: row.chapter, verseFrom: row.verseFrom, verseTo: row.verseTo }
+    const r = await call<VerseRange>('bibles.lookup', bibleId, ref, secondId)
+    await call(action === 'live' ? 'live.goLive' : 'live.preview', bibleItem(r, s), 0)
+    call('detect.action', row.id, action === 'live' ? 'live' : 'previewed').catch(() => {})
+    return r
+  }
+
   dismiss(card: DetectionCard) {
-    this.cancelAutoLive(card.id)
     useStore.getState().setDetectionStatus(card.id, 'dismissed')
     call('detect.action', card.id, 'dismissed').catch(() => {})
   }

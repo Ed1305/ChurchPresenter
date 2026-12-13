@@ -127,7 +127,8 @@ export interface LiveState {
 export interface DisplayInfo { id: number; label: string; width: number; height: number; primary: boolean; x: number; y: number }
 
 // ---------- settings ----------
-export type DetectMode = 'suggest' | 'auto-preview' | 'auto-live'
+/** suggest: card only; auto-preview: card + load into Preview. Nothing goes live without the operator. */
+export type DetectMode = 'suggest' | 'auto-preview'
 export type DetectEngine = 'local' | 'cloud'
 export interface Settings {
   globalThemeId: string | null

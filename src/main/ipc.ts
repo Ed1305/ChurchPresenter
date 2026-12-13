@@ -118,6 +118,7 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
 
     'detect.log': (d: Detection, serviceId: string | null) => repos.detections.log(d, serviceId),
     'detect.action': (id: string, action: 'previewed' | 'live' | 'added' | 'dismissed') => repos.detections.setAction(id, action),
+    'detect.history': (limit?: number) => repos.detections.recent(limit),
     'detect.setKey': (key: string) => hooks.setDeepgramKey(key),
     'detect.cloudStart': (language: 'auto' | 'en' | 'fr') => hooks.cloudStart(language),
     'detect.cloudStop': () => hooks.cloudStop()

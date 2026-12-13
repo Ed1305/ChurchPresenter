@@ -61,6 +61,8 @@ export function Console() {
         ArrowRight: () => call('live.stepItem', 1), ArrowLeft: () => call('live.stepItem', -1),
         b: () => call('live.blank', 'black'), t: () => call('live.blank', 'theme'), Escape: () => call('live.blank', 'none')
       }
+      // L approves the detected verse that is waiting (Listen panel) and puts it on the projector
+      if (e.key.toLowerCase() === 'l' && !e.shiftKey && detectEngine.awaiting()) { e.preventDefault(); attempt(() => detectEngine.approve()); return }
       const fn = map[e.key]
       if (fn) { e.preventDefault(); attempt(fn) }
     }
