@@ -143,8 +143,9 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           {lan?.running && (
             <div className="col">
               <UrlRow label="OBS Browser Source (on this PC)" url={`http://localhost:${lan.port}/#/obs`} />
-              {lan.urls.filter((u) => !u.includes('localhost')).slice(0, 2).map((u) => (
-                <div key={u} className="col" style={{ gap: 'var(--space-3)' }}>
+              {lan.urls.filter((u) => !u.includes('localhost')).slice(0, 2).map((u, i, all) => (
+                <div key={u} className="col url-group" style={{ gap: 'var(--space-3)' }}>
+                  {all.length > 1 && <div className="url-group-head">{i === 0 ? 'Network address' : 'Other network address'} · {u.replace(/^http:\/\//, '').replace(/:\d+$/, '')}</div>}
                   <UrlRow label="OBS on another PC" url={`${u}/#/obs`} />
                   <UrlRow label="Stage view (tablet, TV)" url={`${u}/#/stage`} />
                   <UrlRow label="Chord view (band)" url={`${u}/#/chords`} />
