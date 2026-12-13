@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   secondBibleId: null,
   dualLanguage: true,
   scriptureThemeId: null,
+  pictureFit: 'whole',
   themeDefaultsVersion: 0,
   bundledInstalled: [],
   bibleDefaultsVersion: 0,

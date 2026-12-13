@@ -66,6 +66,11 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
                 <option value="">Same as songs</option>
                 {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select></label>
+            <label className="field"><span>Pictures on the projector</span>
+              <select className="select" value={s.pictureFit} onChange={(e) => save({ pictureFit: e.target.value as Settings['pictureFit'] })}>
+                <option value="whole">Show the whole picture (soft edges fill the screen)</option>
+                <option value="fill">Fill the screen (edges may be cut)</option>
+              </select></label>
             <label className="field"><span>Which theme wins</span>
               <select className="select" value={s.themeLevel} onChange={(e) => save({ themeLevel: e.target.value as Settings['themeLevel'] })}>
                 <option value="song">The song's own theme, then the service theme</option>

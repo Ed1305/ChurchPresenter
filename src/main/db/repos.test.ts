@@ -139,6 +139,13 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.themes.list().filter((x) => x.name === 'Scripture (clean)')).toHaveLength(1)
   })
 
+  it('shows whole pictures by default, and remembers "fill the screen"', () => {
+    expect(r.settings.get().pictureFit).toBe('whole')
+    r.settings.set({ pictureFit: 'fill' })
+    expect(r.settings.get().pictureFit).toBe('fill')
+    r.settings.set({ pictureFit: 'whole' })
+  })
+
   it('makes the scripture text bigger on a PC that already had the clean theme, unless it was changed', () => {
     const t = r.themes.get(r.settings.get().scriptureThemeId!)!
     expect(t.data.main.size).toBe(88)
