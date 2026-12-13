@@ -119,6 +119,11 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
                 <option value="">Windows default microphone</option>
                 {mics.map((m) => <option key={m.deviceId} value={m.deviceId}>{m.label || 'Microphone'}</option>)}
               </select></label>
+            <label className="field"><span>Microphone boost ({(s.detect.micBoost ?? 1).toFixed(1)}×): raise it if the speaker is far from the microphone</span>
+              <input type="range" min={1} max={8} step={0.5} value={s.detect.micBoost ?? 1} onChange={(e) => { const n = Number(e.target.value); detectEngine.setBoost(n); det({ micBoost: n }) }} /></label>
+            <label className="field row" style={{ gap: 'var(--space-2)' }}>
+              <input type="checkbox" disabled={listening} checked={!!s.detect.cleanNoise} onChange={(e) => det({ cleanNoise: e.target.checked })} />
+              <span>Reduce background noise (can cut out a distant speaker; leave off in the hall)</span></label>
             <label className="field"><span>How sure before showing a verse ({Math.round(s.detect.threshold * 100)}%)</span>
               <input type="range" min={0.6} max={0.95} step={0.05} value={s.detect.threshold} onChange={(e) => det({ threshold: Number(e.target.value) })} /></label>
             <label className="field"><span>Bible for English speech</span>

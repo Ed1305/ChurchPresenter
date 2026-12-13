@@ -47,14 +47,18 @@ self.onmessage = async (e: MessageEvent<In>) => {
       loading ??= load(m.model, m.ortBase)
       await loading
     } else if (m.type === 'transcribe') {
-      if (!asr) { post({ type: 'result', id: m.id, text: '' }); return }
-      const out = await asr(m.audio, {
-        task: 'transcribe',
-        language: m.language === 'fr' ? 'french' : m.language === 'en' ? 'english' : null,
-        return_timestamps: false
-      })
-      const text = (Array.isArray(out) ? out[0]?.text : out?.text) ?? ''
-      post({ type: 'result', id: m.id, text: String(text).trim() })
+      if (!asr) { post({ type: 'result', id: m.id, texts: [] }); return }
+      // Whisper here never guesses the language: with none given it writes everything as English,
+      // which garbles French. So "English + French" listens to each window once in each language,
+      // French first (the preacher), then English (the translator).
+      const langs: ('fr' | 'en')[] = m.language ? [m.language] : ['fr', 'en']
+      const texts: { text: string; language: 'fr' | 'en' }[] = []
+      for (const lang of langs) {
+        const out = await asr(m.audio, { task: 'transcribe', language: lang === 'fr' ? 'french' : 'english', return_timestamps: false })
+        const text = String((Array.isArray(out) ? out[0]?.text : out?.text) ?? '').trim()
+        if (text) texts.push({ text, language: lang })
+      }
+      post({ type: 'result', id: m.id, texts })
     }
   } catch (err) {
     loading = null

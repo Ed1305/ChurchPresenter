@@ -142,3 +142,10 @@ describe('VerseDetector', () => {
     expect(guessLanguage('let us read the word of God in John')).toBe('en')
   })
 })
+
+describe('French chapter, verse written with a comma', () => {
+  const one = (t: string) => new VerseDetector().feed(t, 'fr').map((d) => [d.book, d.chapter, d.verseFrom, d.verseTo])
+  it('reads "Jean 3, 16" as John 3:16', () => expect(one('Jean 3, 16')).toEqual([[43, 3, 16, undefined]]))
+  it('reads "1 Corinthiens 13, 4 à 7" as a range', () => expect(one('1 Corinthiens 13, 4 à 7')).toEqual([[46, 13, 4, 7]]))
+  it('reads "Ésaïe 53, 5"', () => expect(one('Ésaïe 53, 5')).toEqual([[23, 53, 5, undefined]]))
+})
