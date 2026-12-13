@@ -7,8 +7,8 @@ import { renderTags } from '@shared/tags'
 import type { BlankMode, LiveState, Slide, ThemeData } from '@shared/types'
 import { mediaUrl } from '../api'
 
-export const BASE_W = 1920
-export const BASE_H = 1080
+import { BASE_H, BASE_W, canvasWidthFor } from '@shared/screen'
+export { BASE_H, BASE_W }
 const MIN_FONT = 28
 
 interface Props {
@@ -45,17 +45,19 @@ export function SlideRender({ slide, footer = [], theme, blank = 'none', alert, 
     return () => ro.disconnect()
   }, [])
 
-  // projector: fit 16:9 inside the window and letterbox; frame: width-driven
-  const scale = fullscreen ? Math.min(box.w / BASE_W, box.h / BASE_H) || 0 : box.w / BASE_W || 0
-  const offX = fullscreen ? (box.w - BASE_W * scale) / 2 : 0
-  const offY = fullscreen ? (box.h - BASE_H * scale) / 2 : 0
+  // projector: the canvas takes the screen's own shape (4:3 at 800x600, 16:9 at 1920x1080), so it
+  // fills the whole screen with no black bars; frame (console monitors): 16:9, width-driven
+  const canvasW = fullscreen ? canvasWidthFor(box.w, box.h) : BASE_W
+  const scale = fullscreen ? box.h / BASE_H || 0 : box.w / BASE_W || 0
+  const offX = 0
+  const offY = 0
   const showBg = !transparent && blank !== 'black' && blank !== 'hidden'
   const showText = blank === 'none'
 
   return (
     <div ref={frame} className={fullscreen ? 'display-root' : `screen-frame${outline ? ' outline' : ''}`} aria-label={label} role={label ? 'img' : undefined}
       style={transparent ? { background: 'transparent' } : undefined}>
-      <div className="stage-canvas" style={{ width: BASE_W, height: BASE_H, transform: `translate(${offX}px, ${offY}px) scale(${scale})` }}>
+      <div className="stage-canvas" style={{ width: canvasW, height: BASE_H, transform: `translate(${offX}px, ${offY}px) scale(${scale})` }}>
         {!transparent && <div className="layer" style={{ background: showBg ? backgroundCss(t, mediaUrl) : '#000', opacity: showBg ? 1 : 0 }} />}
         {showBg && t.background.type === 'video' && (
           <video className="layer" src={mediaUrl(t.background.path)} autoPlay loop muted playsInline style={{ objectFit: 'cover', width: '100%', height: '100%' }} />

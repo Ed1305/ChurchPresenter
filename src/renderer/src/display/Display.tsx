@@ -9,6 +9,11 @@ import { useLiveState, useSettings } from '../useLive'
  * S02 projector output, and (obs) the overlay for OBS Browser Source: same live state,
  * optionally a different theme (e.g. lower third) and a transparent background.
  */
+function toggleFullscreen(): void {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  else document.documentElement.requestFullscreen().catch(() => {})
+}
+
 export function Display({ obs = false }: { obs?: boolean }) {
   const live = useLiveState()
   const settings = useSettings()
@@ -17,9 +22,17 @@ export function Display({ obs = false }: { obs?: boolean }) {
   useEffect(() => {
     document.title = obs ? 'ChurchPresenter for OBS' : 'ChurchPresenter output'
     if (obs) { document.documentElement.style.background = 'transparent'; document.body.style.background = 'transparent' }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !obs) window.close() }
+    const esc = (e: KeyboardEvent) => {
+      if (obs) return
+      if (e.key === 'Escape' && !document.fullscreenElement) window.close()
+      if (e.key === 'F11') { e.preventDefault(); toggleFullscreen() }
+    }
+    // the output window opens as a small window when Windows shows only one screen (duplicate mode):
+    // F11 or a double-click makes it fill the screen
+    const dbl = () => { if (!obs) toggleFullscreen() }
     window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
+    window.addEventListener('dblclick', dbl)
+    return () => { window.removeEventListener('keydown', esc); window.removeEventListener('dblclick', dbl) }
   }, [obs])
   useEffect(() => {
     if (obs) call<Theme[]>('themes.list').then(setThemes).catch(() => {})

@@ -18,6 +18,10 @@ export const DEFAULT_THEME: ThemeData = {
 /** Bundled with the app (renderer/src/assets/fonts), so it looks the same on every PC. */
 export const CLEAN_FONT = 'Source Sans 3'
 
+/** Big enough to read from the back of the hall; long verses still shrink to fit. */
+export const SCRIPTURE_TEXT_SIZE = 88
+export const SCRIPTURE_FOOTER_SIZE = 34
+
 /** Clean, readable scripture: French on top, English underneath, in the bundled font. */
 export const SCRIPTURE_CLEAN_THEME: { name: string; data: ThemeData } = {
   name: 'Scripture (clean)',
@@ -25,11 +29,11 @@ export const SCRIPTURE_CLEAN_THEME: { name: string; data: ThemeData } = {
     ...DEFAULT_THEME,
     background: { type: 'gradient', from: '#10203d', to: '#03070f', direction: 'vertical' },
     main: {
-      family: CLEAN_FONT, color: '#ffffff', size: 64, lineSpacing: 6, bold: false, weight: 600, italic: false,
+      family: CLEAN_FONT, color: '#ffffff', size: SCRIPTURE_TEXT_SIZE, lineSpacing: 6, bold: false, weight: 600, italic: false,
       outline: { on: false, color: '#000000', size: 2 },
       shadow: { on: true, color: '#000000', size: 3 }
     },
-    footer: { family: CLEAN_FONT, color: '#c9d3e6', size: 28, bold: false, italic: false },
+    footer: { family: CLEAN_FONT, color: '#c9d3e6', size: SCRIPTURE_FOOTER_SIZE, bold: false, italic: false },
     alignH: 'center',
     alignV: 'middle'
   }

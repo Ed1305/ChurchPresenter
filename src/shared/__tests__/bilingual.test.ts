@@ -38,6 +38,18 @@ describe('French on top, English underneath', () => {
     expect(slides[0].text.indexOf('Car Dieu')).toBeLessThan(slides[0].text.indexOf('For God so loved'))
     expect(slides[1].text).toMatch(/envoyé[\s\S]*For God did not send/)
   })
+
+  it('shows the English upright (not italic) with its own verse number', () => {
+    const range = {
+      bible: { id: 'LSG', name: 'Louis Segond', abbreviation: 'LSG', language: 'fr', copyright: '' },
+      ref: { book: 41, chapter: 1, verseFrom: 13, verseTo: 13 }, label: 'Marc 1:13',
+      verses: [{ book: 41, chapter: 1, verse: 13, text: 'où il passa quarante jours' }],
+      second: { bible: { id: 'BSB', name: 'Berean Standard Bible', abbreviation: 'BSB', language: 'en', copyright: '' }, verses: [{ book: 41, chapter: 1, verse: 13, text: 'and He was there for forty days' }] }
+    } as VerseRange
+    const [slide] = bibleToSlides(range, 'verse-per-slide', true)
+    expect(slide.text).toBe('{su}13{/su} où il passa quarante jours\n\n{su}13{/su} and He was there for forty days')
+    expect(slide.text).not.toContain('{it}')
+  })
 })
 
 describe('one microphone, preacher in French and translator in English', () => {
