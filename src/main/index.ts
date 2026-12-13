@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, screen, shell } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { extname, join, resolve, sep } from 'node:path'
@@ -24,7 +24,19 @@ let stageWin: BrowserWindow | null = null
 let deepgram: DeepgramStream | null = null
 
 // local files (theme images, media) are served through cpmedia:// so the renderer never needs file:// access
-protocol.registerSchemesAsPrivileged([{ scheme: 'cpmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }])
+// The installed app serves its own pages from app://local/ rather than file://. Chromium does not let
+// file:// pages start module workers or fetch() files, which the offline speech engine (Whisper + ONNX
+// Runtime) needs, so listening did nothing in the installed build while it worked in development.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'cpmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } },
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true } }
+])
+const RENDERER_DIR = join(__dirname, '../renderer')
+const APP_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8'
+}
 
 // lets the offline speech model use several CPU threads (WebAssembly needs SharedArrayBuffer)
 app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer')
@@ -36,7 +48,7 @@ app.on('second-instance', () => {
 
 function rendererUrl(hash: string): { url?: string; file?: string; hash: string } {
   if (isDev && process.env.ELECTRON_RENDERER_URL) return { url: `${process.env.ELECTRON_RENDERER_URL}#${hash}`, hash }
-  return { file: join(__dirname, '../renderer/index.html'), hash }
+  return { url: `app://local/index.html#${hash}`, hash }
 }
 function load(win: BrowserWindow, hash: string) {
   const t = rendererUrl(hash)
@@ -366,6 +378,17 @@ app.whenReady().then(() => {
   void startLan()
   ipcMain.on('speech:audio', (_e, chunk: ArrayBuffer) => deepgram?.send(chunk))
 
+  // the app's own pages (see RENDERER_DIR above); only files inside the renderer folder
+  protocol.handle('app', async (req) => {
+    const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
+    const p = resolve(RENDERER_DIR, rel)
+    if (!p.startsWith(resolve(RENDERER_DIR) + sep) || !existsSync(p)) return new Response('Not found', { status: 404 })
+    const res = await net.fetch(pathToFileURL(p).toString())
+    // set the type ourselves: workers and WebAssembly refuse files without the right one
+    const type = APP_TYPES[extname(p).toLowerCase()]
+    return type ? new Response(res.body, { status: res.status, headers: { 'Content-Type': type } }) : res
+  })
+
   protocol.handle('cpmedia', (req) => {
     // cpmedia://local/<encoded absolute path>; only files the app copied into its media folder
     const p = resolve(decodeURIComponent(new URL(req.url).pathname.replace(/^\//, '')))
@@ -395,6 +418,14 @@ app.whenReady().then(() => {
   // closing the console closes every window
   consoleWin.on('closed', () => { consoleWin = null; app.quit() })
   load(consoleWin, '/')
+  // warnings and errors from the console window go to <user data>\\logs\\console.log, so a problem
+  // seen at church (for example listening not starting) can be looked at afterwards
+  const logDir = join(dataDir, 'logs')
+  mkdirSync(logDir, { recursive: true })
+  consoleWin.webContents.on('console-message', (e) => {
+    if (e.level !== 'warning' && e.level !== 'error') return
+    try { appendFileSync(join(logDir, 'console.log'), `${new Date().toISOString()} ${e.level} ${e.message}\n`) } catch { /* disk full or locked */ }
+  })
 
   // the mic is only used by the console for verse detection
   consoleWin.webContents.session.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' && wc === consoleWin?.webContents))
