@@ -3,6 +3,7 @@ import { BOOKS, bookName } from '@shared/books'
 import { checkVerseOrder } from '@shared/slides'
 import { BUILTIN_THEMES, DEFAULT_THEME } from '@shared/theme'
 import { formatRef, type ScriptureRef } from '@shared/verse-detect/parse'
+import { normalizeDetectMode, type DetectionHistoryRow } from '@shared/verse-detect/approval'
 import type {
   SongSearchField,
   BibleInfo, CustomSlideSet, Detection, Service, ServiceItem, ServiceSummary, Settings, Song, SongInput,
@@ -25,6 +26,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultBibleId: null,
   secondBibleId: null,
   dualLanguage: true,
+  scriptureThemeId: null,
+  themeDefaultsVersion: 0,
   bundledInstalled: [],
   bibleDefaultsVersion: 0,
   ccliLicence: '',
@@ -63,6 +66,8 @@ export function createRepos(db: Db) {
         const v = JSON.parse(r.value)
         s[r.key] = v && typeof v === 'object' && !Array.isArray(v) && s[r.key] && typeof s[r.key] === 'object' ? { ...s[r.key], ...v } : v
       }
+      // a saved "auto-live" (removed) becomes "auto-preview": detection never goes live by itself
+      s.detect.mode = normalizeDetectMode(s.detect.mode)
       return s
     },
     set(patch: Partial<Settings>): Settings {
@@ -409,7 +414,19 @@ export function createRepos(db: Db) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(d.id, serviceId, d.phrase, d.language, d.book, d.chapter, d.verseFrom ?? null, d.verseTo ?? null, d.confidence, new Date(d.at).toISOString())
     },
     setAction: (id: string, action: 'previewed' | 'live' | 'added' | 'dismissed') =>
-      db.prepare('UPDATE detections SET action = ? WHERE id = ?').run(action, id)
+      db.prepare('UPDATE detections SET action = ? WHERE id = ?').run(action, id),
+    /** Newest first, for the history panel. */
+    recent(limit = 100): DetectionHistoryRow[] {
+      const n = Math.max(1, Math.min(500, Math.floor(Number(limit) || 100)))
+      return db.prepare(`SELECT id, service_id AS serviceId, spoken_text AS phrase, language, book_ref AS book, chapter,
+          verse_from AS verseFrom, verse_to AS verseTo, confidence, action, detected_at AS detectedAt
+        FROM detections ORDER BY detected_at DESC, rowid DESC LIMIT ?`)
+        .all<DetectionHistoryRow & { verseFrom: number | null; verseTo: number | null }>(n)
+        .map(({ verseFrom, verseTo, ...r }) => ({
+          ...r, book: Number(r.book), chapter: Number(r.chapter), confidence: Number(r.confidence),
+          ...(verseFrom != null ? { verseFrom: Number(verseFrom) } : {}), ...(verseTo != null ? { verseTo: Number(verseTo) } : {})
+        }))
+    }
   }
 
   // ---------------- media (pictures for now) ----------------

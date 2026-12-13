@@ -1,6 +1,7 @@
 // Whitelisted API exposed to the renderer (and later to LAN clients). Every method returns
 // { ok: true, data } or { ok: false, error } so friendly messages reach the UI intact.
 import { parseTypedReference, type ScriptureRef } from '@shared/verse-detect/parse'
+import { frenchFirst } from '@shared/verse-detect/pair'
 import type { BlankMode, Detection, Service, ServiceItem, Settings, SongSearchField, ThemeData } from '@shared/types'
 import type { Repos } from './db/repos'
 import { UserError } from './db/repos'
@@ -68,7 +69,14 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
 
     'bibles.list': () => repos.bibles.list(),
     'bibles.parse': (text: string) => toRef(text),
-    'bibles.lookup': (bibleId: string, ref: string | ScriptureRef, secondId?: string | null) => repos.bibles.lookup(bibleId, toRef(ref), secondId),
+    'bibles.lookup': (bibleId: string, ref: string | ScriptureRef, secondId?: string | null) => {
+      // with both languages on, French is always on top and English underneath
+      const list = repos.bibles.list()
+      const a = list.find((x) => x.id === bibleId)
+      const b = secondId ? list.find((x) => x.id === secondId) ?? null : null
+      const [top, under] = a ? frenchFirst(a, b, repos.settings.get().dualLanguage) : [bibleId, secondId ?? null]
+      return repos.bibles.lookup(top, toRef(ref), under)
+    },
     'bibles.searchText': (bibleId: string, q: string, mode?: 'all' | 'any') => repos.bibles.searchText(bibleId, q, mode),
     'bibles.chapterCount': (bibleId: string, book: number) => repos.bibles.chapterCount(bibleId, book),
     'bibles.verseCount': (bibleId: string, book: number, chapter: number) => repos.bibles.verseCount(bibleId, book, chapter),
@@ -118,6 +126,7 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
 
     'detect.log': (d: Detection, serviceId: string | null) => repos.detections.log(d, serviceId),
     'detect.action': (id: string, action: 'previewed' | 'live' | 'added' | 'dismissed') => repos.detections.setAction(id, action),
+    'detect.history': (limit?: number) => repos.detections.recent(limit),
     'detect.setKey': (key: string) => hooks.setDeepgramKey(key),
     'detect.cloudStart': (language: 'auto' | 'en' | 'fr') => hooks.cloudStart(language),
     'detect.cloudStop': () => hooks.cloudStop()

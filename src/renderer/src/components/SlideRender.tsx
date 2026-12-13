@@ -119,7 +119,7 @@ function TextBlock({ text, theme }: { text: string; theme: ThemeData }) {
     animation: theme.transitions ? 'cp-fade var(--motion-slide-fade) ease' : undefined
   }
   const innerStyle: CSSProperties = {
-    fontFamily: m.family, color: m.color, fontSize: size, fontWeight: m.bold ? 700 : 400, fontStyle: m.italic ? 'italic' : 'normal',
+    fontFamily: m.family, color: m.color, fontSize: size, fontWeight: m.weight ?? (m.bold ? 700 : 400), fontStyle: m.italic ? 'italic' : 'normal',
     lineHeight: `calc(1.2em + ${m.lineSpacing}px)`, textAlign: theme.alignH,
     textShadow: shadows.join(', ') || undefined,
     WebkitTextStroke: m.outline.on ? `${m.outline.size}px ${m.outline.color}` : undefined,

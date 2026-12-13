@@ -75,6 +75,9 @@ app.whenReady().then(() => {
   const biblesDir = [join(process.resourcesPath, 'bibles'), join(__dirname, '../../resources/bibles'), join(app.getAppPath(), 'resources/bibles')]
     .find((d) => existsSync(d)) ?? join(process.resourcesPath, 'bibles')
   seed(repos, biblesDir)
+  // Window and taskbar icon (the .exe and installer icon comes from build/icon.ico via electron-builder)
+  const appIcon = [join(process.resourcesPath, 'icon.png'), join(__dirname, '../../resources/icon.png'), join(app.getAppPath(), 'resources/icon.png')]
+    .find((p) => existsSync(p))
 
   const secretsFile = join(dataDir, 'secrets.bin')
   const readKey = (): string | null => {
@@ -103,7 +106,7 @@ app.whenReady().then(() => {
       x: target.bounds.x, y: target.bounds.y,
       width: single ? 960 : target.bounds.width, height: single ? 540 : target.bounds.height,
       frame: single, fullscreen: !single, backgroundColor: '#000000', show: false,
-      title: 'ChurchPresenter output', autoHideMenuBar: true, skipTaskbar: !single,
+      title: 'ChurchPresenter output', autoHideMenuBar: true, skipTaskbar: !single, icon: appIcon,
       webPreferences: webPrefs()
     })
     if (!single) displayWin.setAlwaysOnTop(true, 'screen-saver')
@@ -116,7 +119,7 @@ app.whenReady().then(() => {
 
   function openStage() {
     if (stageWin && !stageWin.isDestroyed()) { stageWin.focus(); return }
-    stageWin = new BrowserWindow({ width: 1024, height: 640, backgroundColor: '#000000', title: 'Stage view', autoHideMenuBar: true, webPreferences: webPrefs() })
+    stageWin = new BrowserWindow({ width: 1024, height: 640, backgroundColor: '#000000', title: 'Stage view', autoHideMenuBar: true, icon: appIcon, webPreferences: webPrefs() })
     stageWin.on('closed', () => { stageWin = null })
     load(stageWin, '/stage')
   }
@@ -377,7 +380,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   consoleWin = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: '#0f1115', show: false,
-    title: 'ChurchPresenter', autoHideMenuBar: true, webPreferences: webPrefs()
+    title: 'ChurchPresenter', autoHideMenuBar: true, icon: appIcon, webPreferences: webPrefs()
   })
   consoleWin.once('ready-to-show', () => { consoleWin?.maximize(); consoleWin?.show() })
   consoleWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })

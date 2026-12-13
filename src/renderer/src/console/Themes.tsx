@@ -9,7 +9,7 @@ import { attempt, useStore } from '../store'
 
 const SAMPLE = { label: 'V1', text: 'Amazing grace! How sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see.' }
 const SAMPLE_FOOTER = ['Amazing Grace', 'John Newton', 'Public domain']
-const FONTS = ['Segoe UI', 'Arial', 'Calibri', 'Cambria', 'Candara', 'Corbel', 'Georgia', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'Tahoma', 'Bahnschrift', 'Franklin Gothic Medium', 'Palatino Linotype', 'Century Gothic', 'Gill Sans MT', 'Impact']
+const FONTS = ['Source Sans 3', 'Segoe UI', 'Arial', 'Calibri', 'Cambria', 'Candara', 'Corbel', 'Georgia', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'Tahoma', 'Bahnschrift', 'Franklin Gothic Medium', 'Palatino Linotype', 'Century Gothic', 'Gill Sans MT', 'Impact']
 
 /** S01i: theme manager. */
 export function ThemesDialog({ onClose }: { onClose(): void }) {

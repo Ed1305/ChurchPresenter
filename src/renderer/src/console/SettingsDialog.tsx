@@ -61,6 +61,11 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
               <select className="select" value={s.globalThemeId ?? ''} onChange={(e) => save({ globalThemeId: e.target.value })}>
                 {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select></label>
+            <label className="field"><span>Theme for scripture</span>
+              <select className="select" value={s.scriptureThemeId ?? ''} onChange={(e) => save({ scriptureThemeId: e.target.value || null })}>
+                <option value="">Same as songs</option>
+                {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select></label>
             <label className="field"><span>Which theme wins</span>
               <select className="select" value={s.themeLevel} onChange={(e) => save({ themeLevel: e.target.value as Settings['themeLevel'] })}>
                 <option value="song">The song's own theme, then the service theme</option>
@@ -77,7 +82,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
               <input className="input" defaultValue={s.ccliLicence} onBlur={(e) => save({ ccliLicence: e.target.value.trim() })} /></label>
           </div>
           <label className="row"><input type="checkbox" checked={s.unblankOnGoLive} onChange={(e) => save({ unblankOnGoLive: e.target.checked })} /> Un-blank the screen when a new item goes live</label>
-          <label className="row"><input type="checkbox" checked={s.dualLanguage} onChange={(e) => save({ dualLanguage: e.target.checked })} /> Show every scripture in both languages (French and English)</label>
+          <label className="row"><input type="checkbox" checked={s.dualLanguage} onChange={(e) => save({ dualLanguage: e.target.checked })} /> Show every scripture in both languages (French on top, English underneath)</label>
           <label className="row"><input type="checkbox" checked={s.showVerseNumbers} onChange={(e) => save({ showVerseNumbers: e.target.checked })} /> Show verse numbers on Bible slides</label>
           <UsageReport />
           <label className="row"><input type="checkbox" checked={s.mediaAutoplay} onChange={(e) => save({ mediaAutoplay: e.target.checked })} /> Start audio and video as soon as they go live</label>

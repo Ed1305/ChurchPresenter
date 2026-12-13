@@ -14,7 +14,7 @@ export function bibleItem(range: VerseRange, settings: Settings): ServiceItem {
     id: crypto.randomUUID(), kind: 'bible', refId: null,
     title: range.second ? `${range.label} (${range.bible.abbreviation} / ${range.second.bible.abbreviation})` : `${range.label} (${range.bible.abbreviation})`,
     notes: '', themeId: null,
-    payload: { slides: bibleToSlides(range, settings.bibleLayout, settings.showVerseNumbers), footer: bibleFooter(range), bibleRef: range.ref, bibleId: range.bible.id }
+    payload: { slides: bibleToSlides(range, settings.bibleLayout, settings.showVerseNumbers), footer: bibleFooter(range), bibleRef: range.ref, bibleId: range.bible.id, contentThemeId: settings.scriptureThemeId ?? null }
   }
 }
 

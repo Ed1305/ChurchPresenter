@@ -15,6 +15,26 @@ export const DEFAULT_THEME: ThemeData = {
   footerArea: { auto: true, x: 5, y: 86, w: 90, h: 11 }
 }
 
+/** Bundled with the app (renderer/src/assets/fonts), so it looks the same on every PC. */
+export const CLEAN_FONT = 'Source Sans 3'
+
+/** Clean, readable scripture: French on top, English underneath, in the bundled font. */
+export const SCRIPTURE_CLEAN_THEME: { name: string; data: ThemeData } = {
+  name: 'Scripture (clean)',
+  data: {
+    ...DEFAULT_THEME,
+    background: { type: 'gradient', from: '#10203d', to: '#03070f', direction: 'vertical' },
+    main: {
+      family: CLEAN_FONT, color: '#ffffff', size: 64, lineSpacing: 6, bold: false, weight: 600, italic: false,
+      outline: { on: false, color: '#000000', size: 2 },
+      shadow: { on: true, color: '#000000', size: 3 }
+    },
+    footer: { family: CLEAN_FONT, color: '#c9d3e6', size: 28, bold: false, italic: false },
+    alignH: 'center',
+    alignV: 'middle'
+  }
+}
+
 export const BUILTIN_THEMES: { name: string; data: ThemeData }[] = [
   { name: 'Plain black', data: DEFAULT_THEME },
   {
@@ -40,7 +60,8 @@ export const BUILTIN_THEMES: { name: string; data: ThemeData }[] = [
       mainArea: { auto: false, x: 5, y: 66, w: 90, h: 22 },
       footerArea: { auto: false, x: 5, y: 89, w: 90, h: 8 }
     }
-  }
+  },
+  SCRIPTURE_CLEAN_THEME
 ]
 
 /**
