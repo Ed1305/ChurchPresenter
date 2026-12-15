@@ -84,6 +84,9 @@ export class LiveController {
     if (changedItem && item.kind === 'song' && item.refId) {
       try { this.repos.songs.logUsage(item.refId, item.title) } catch { /* usage log is best effort */ }
     }
+    if (changedItem && item.kind === 'bible') {
+      try { this.repos.shown.log(item) } catch { /* the Read list is best effort */ }
+    }
     this.restartLoop()
     const state = this.push()
     try { this.onGoLive?.(item) } catch { /* never let a listener stop Go Live */ }

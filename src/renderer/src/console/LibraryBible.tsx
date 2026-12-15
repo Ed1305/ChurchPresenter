@@ -5,12 +5,13 @@ import type { BibleLayout, ScriptureRef, VerseRange } from '@shared/types'
 import { ApiError, call } from '../api'
 import { attempt, useStore } from '../store'
 import { dragProps, sendBible } from './actions'
+import { ReadHistory } from './ReadHistory'
 
 interface Hit { ref: ScriptureRef; label: string; text: string }
 
 export function LibraryBible() {
   const { bibles, settings, updateSettings, setModal } = useStore()
-  const [mode, setMode] = useState<'find' | 'select'>('find')
+  const [mode, setMode] = useState<'find' | 'select' | 'read'>('find')
   const [words, setWords] = useState<'all' | 'any'>('all')
   const [q, setQ] = useState('')
   const [range, setRange] = useState<VerseRange | null>(null)
@@ -86,7 +87,9 @@ export function LibraryBible() {
       <div className="tabs" role="tablist" aria-label="Search mode">
         <button className="tab" role="tab" aria-selected={mode === 'find'} onClick={() => setMode('find')}>Find</button>
         <button className="tab" role="tab" aria-selected={mode === 'select'} onClick={() => setMode('select')}>Pick from lists</button>
+        <button className="tab" role="tab" aria-selected={mode === 'read'} onClick={() => setMode('read')}>Read</button>
       </div>
+      {mode === 'read' ? <ReadHistory /> : <>
       {mode === 'select' && current && <SelectRef bibleId={bibleId} language={current.language} onPick={(ref) => find(ref)} />}
       {mode === 'find' && <div className="toolbar">
         <Search size={14} className="muted" aria-hidden />
@@ -149,6 +152,7 @@ export function LibraryBible() {
         )}
         {!range && !hits && !error && <div className="empty"><BookOpen /><span>Type a reference in English or French and press Enter.</span></div>}
       </div>
+      </>}
     </>
   )
 }

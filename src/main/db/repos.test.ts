@@ -19,11 +19,12 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.themes.list().length).toBeGreaterThanOrEqual(4)
     expect(r.settings.get().globalThemeId).toBeTruthy()
     expect(r.songs.count()).toBe(4)
-    expect(r.bibles.list().map((b) => b.abbreviation).sort()).toEqual(['BSB', 'DBY', 'KJV', 'LSG', 'WEB'])
+    expect(r.bibles.list().map((b) => b.abbreviation).sort()).toEqual(['ASV', 'BSB', 'DBY', 'KJV', 'LSG', 'WEB'])
     const s = r.settings.get()
     const abbr = (id: string | null) => r.bibles.list().find((b) => b.id === id)?.abbreviation
-    // Louis Segond + World English Bible, shown together
-    expect([abbr(s.defaultBibleId), abbr(s.secondBibleId), abbr(s.detect.bibleFr), abbr(s.detect.bibleEn), s.dualLanguage]).toEqual(['LSG', 'WEB', 'LSG', 'WEB', true])
+    // Louis Segond + American Standard Version, shown together
+    expect([abbr(s.defaultBibleId), abbr(s.secondBibleId), abbr(s.detect.bibleFr), abbr(s.detect.bibleEn), s.dualLanguage]).toEqual(['LSG', 'ASV', 'LSG', 'ASV', true])
+    expect(r.bibles.list().find((b) => b.abbreviation === 'ASV')?.copyright).toMatch(/Public domain/)
     expect(r.bibles.list().find((b) => b.abbreviation === 'WEB')?.copyright).toBe('Public domain')
   })
 
@@ -31,10 +32,10 @@ describe('repositories (with bundled Bibles)', () => {
     const s = r.settings.get()
     const ref = parseTypedReference('John 3:16')!
     const en = r.bibles.lookup(s.detect.bibleEn!, ref)
-    expect(en.verses[0].text).toMatch(/one and only Son/)
+    expect(en.verses[0].text).toMatch(/only begotten Son/)
     const fr = r.bibles.lookup(s.detect.bibleFr!, ref, s.detect.bibleEn)
     expect(fr.verses[0].text).toMatch(/Dieu a tant aimé le monde qu'il a donné son Fils unique/)
-    expect(fr.second?.verses[0].text).toMatch(/one and only Son/)
+    expect(fr.second?.verses[0].text).toMatch(/only begotten Son/)
     expect(fr.label).toBe('Jean 3:16')
   })
 
@@ -188,16 +189,37 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.themes.get(t.id)!.data.main.weight).toBe(700)
   })
 
-  it('switches English to the World English Bible only where it was still the Berean Standard Bible', () => {
+  it('switches English to the American Standard Version only where it was still one the app picked', () => {
     const list = r.bibles.list()
     const id = (a: string) => list.find((b) => b.abbreviation === a)!.id
     const s = r.settings.get()
     r.settings.set({ bibleDefaultsVersion: 2, secondBibleId: id('BSB'), detect: { ...s.detect, bibleEn: id('KJV') } })
     seed(r, join(__dirname, '../../../resources/bibles'), () => {})
-    const after = r.settings.get()
-    expect(after.secondBibleId).toBe(id('WEB'))
+    let after = r.settings.get()
+    expect(after.secondBibleId).toBe(id('ASV'))
     expect(after.detect.bibleEn).toBe(id('KJV'))
-    expect(after.bibleDefaultsVersion).toBe(3)
+    expect(after.bibleDefaultsVersion).toBe(4)
+    // a PC that had the WEB from v3
+    r.settings.set({ bibleDefaultsVersion: 3, secondBibleId: id('WEB'), detect: { ...after.detect, bibleEn: id('WEB') } })
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    after = r.settings.get()
+    expect([after.secondBibleId, after.detect.bibleEn]).toEqual([id('ASV'), id('ASV')])
+  })
+
+  it('keeps every passage that went live, newest first, so it can be shown again', () => {
+    const item = (title: string) => ({ id: title, kind: 'bible' as const, refId: null, title, notes: '', themeId: null, payload: { slides: [{ label: 'v1', text: title }], footer: [] } })
+    r.shown.clear()
+    r.shown.log(item('Jean 3:16 (LSG / ASV)'), new Date('2026-12-15T09:00:00Z'))
+    r.shown.log(item('Psaumes 23:1-6 (LSG / ASV)'), new Date('2026-12-15T09:05:00Z'))
+    r.shown.log({ ...item('A song'), kind: 'song' }, new Date('2026-12-15T09:06:00Z'))
+    expect(r.shown.recent().map((x) => x.title)).toEqual(['Psaumes 23:1-6 (LSG / ASV)', 'Jean 3:16 (LSG / ASV)'])
+    // read again: moves to the top, no second copy
+    r.shown.log(item('Jean 3:16 (LSG / ASV)'), new Date('2026-12-15T09:10:00Z'))
+    const rows = r.shown.recent()
+    expect(rows.map((x) => x.title)).toEqual(['Jean 3:16 (LSG / ASV)', 'Psaumes 23:1-6 (LSG / ASV)'])
+    expect(rows[0].item.payload.slides[0].text).toBe('Jean 3:16 (LSG / ASV)')
+    r.shown.remove(rows[1].id)
+    expect(r.shown.recent()).toHaveLength(1)
   })
 
 })

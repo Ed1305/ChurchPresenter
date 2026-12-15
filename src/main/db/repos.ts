@@ -6,10 +6,13 @@ import { formatRef, type ScriptureRef } from '@shared/verse-detect/parse'
 import { normalizeDetectMode, type DetectionHistoryRow } from '@shared/verse-detect/approval'
 import type {
   SongSearchField,
-  BibleInfo, CustomSlideSet, Detection, Service, ServiceItem, ServiceSummary, Settings, Song, SongInput,
+  BibleInfo, CustomSlideSet, Detection, Service, ServiceItem, ServiceSummary, Settings, ShownHistoryRow, Song, SongInput,
   SongSummary, Theme, ThemeData, VerseRange, VerseText
 } from '@shared/types'
 import { Db, now, uid } from './index'
+
+/** How many passages the Bible tab's "Read" list keeps. */
+const SHOWN_HISTORY_MAX = 500
 
 export class UserError extends Error {
   constructor(message: string, public examples?: string[]) { super(message) }
@@ -430,6 +433,29 @@ export function createRepos(db: Db) {
     }
   }
 
+  // ---------------- scripture that went live (read again later) ----------------
+  const shown = {
+    /** Records a Bible passage that went live. The same passage read again moves to the top. */
+    log(item: ServiceItem, at: Date = new Date()): void {
+      if (item.kind !== 'bible' || !item.payload.slides.length) return
+      db.tx(() => {
+        db.prepare('DELETE FROM shown_history WHERE title = ?').run(item.title)
+        db.prepare('INSERT INTO shown_history(id, title, item, shown_at) VALUES (?, ?, ?, ?)').run(uid(), item.title, JSON.stringify(item), at.toISOString())
+        // keep the newest SHOWN_HISTORY_MAX
+        db.prepare('DELETE FROM shown_history WHERE id NOT IN (SELECT id FROM shown_history ORDER BY shown_at DESC, rowid DESC LIMIT ?)').run(SHOWN_HISTORY_MAX)
+      })
+    },
+    /** Newest first. */
+    recent(limit = 200): ShownHistoryRow[] {
+      const n = Math.max(1, Math.min(SHOWN_HISTORY_MAX, Math.floor(Number(limit) || 200)))
+      return db.prepare('SELECT id, title, item, shown_at AS shownAt FROM shown_history ORDER BY shown_at DESC, rowid DESC LIMIT ?')
+        .all<{ id: string; title: string; item: string; shownAt: string }>(n)
+        .map((r) => ({ id: r.id, title: r.title, shownAt: r.shownAt, item: JSON.parse(r.item) as ServiceItem }))
+    },
+    remove: (id: string) => db.prepare('DELETE FROM shown_history WHERE id = ?').run(id),
+    clear: () => db.prepare('DELETE FROM shown_history').run()
+  }
+
   // ---------------- media (pictures for now) ----------------
   interface MediaRow { id: string; kind: 'image' | 'audio' | 'video'; name: string; path: string; group: string }
   const media = {
@@ -454,7 +480,7 @@ export function createRepos(db: Db) {
     clearBefore: (before: string) => db.prepare('DELETE FROM song_usage WHERE used_at < ?').run(before).changes
   }
 
-  return { settings, themes, songs, bibles, custom, services, alerts, detections, media, usage }
+  return { settings, themes, songs, bibles, custom, services, alerts, detections, shown, media, usage }
 }
 
 export type Repos = ReturnType<typeof createRepos>
