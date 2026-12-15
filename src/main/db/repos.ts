@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bibleDefaultsVersion: 0,
   ccliLicence: '',
   lan: { enabled: true, port: 4316, pin: '' },
-  obs: { themeId: null, transparent: true },
+  obs: { themeId: null, transparent: true, switchOnLive: false, host: '127.0.0.1', port: 4455, scene: '', switchFor: 'bible', passwordSet: false },
   alert: { color: '#ffffff', background: '#b3261e', size: 44, seconds: 12, position: 'bottom', scroll: false },
   mediaAutoplay: true,
   firstRunDone: false,

@@ -45,7 +45,11 @@ export function Console() {
       on('live:state', (s: LiveState) => useStore.setState((st) => (!st.live || s.rev >= st.live.rev ? { live: s } : {}))),
       on('settings:changed', (s: Settings) => useStore.setState({ settings: s })),
       on('displays:changed', setDisplays),
-      on('service:add', (item) => { useStore.getState().addItem(item); useStore.getState().toast(`Added from the phone: ${item.title}`) })
+      on('service:add', (item) => { useStore.getState().addItem(item); useStore.getState().toast(`Added from the phone: ${item.title}`) }),
+      on('obs:status', (r: { ok: boolean; scene: string; switched?: boolean; error?: string }) => {
+        if (!r.ok) useStore.getState().toast(`OBS didn't switch: ${r.error}`, 'error')
+        else if (r.switched) useStore.getState().toast(`OBS: “${r.scene}” is on air`, 'success')
+      })
     ]
     return () => offs.forEach((f) => f())
   }, [loadAll, setModal])

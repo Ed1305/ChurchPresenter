@@ -23,6 +23,68 @@ function UrlRow({ label, url }: { label: string; url: string }) {
   )
 }
 
+/** Go Live switches the OBS scene (obs-websocket 5, built into OBS 28+). */
+function ObsSwitchSettings({ s, save }: { s: Settings; save: (patch: Partial<Settings>) => unknown }) {
+  const o = s.obs
+  const set = (patch: Partial<Settings['obs']>) => save({ obs: { ...o, ...patch } })
+  const [password, setPassword] = useState('')
+  const [scenes, setScenes] = useState<string[] | null>(null)
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = async () => {
+    setBusy(true)
+    setStatus(null)
+    try {
+      const r = await call<{ version: string; scenes: string[]; current: string }>('obs.scenes')
+      setScenes(r.scenes)
+      setStatus({ ok: true, text: `Connected to OBS ${r.version}. ${r.scenes.length} scenes.` })
+    } catch (e) {
+      setStatus({ ok: false, text: (e as Error).message })
+    } finally { setBusy(false) }
+  }
+  const test = async () => {
+    setBusy(true)
+    try {
+      const r = await call<{ switched: boolean; studioMode: boolean }>('obs.test')
+      setStatus({ ok: true, text: r.switched ? `OBS switched to “${o.scene}”${r.studioMode ? ' (Studio Mode transition)' : ''}.` : `“${o.scene}” is already on air in OBS.` })
+    } catch (e) {
+      setStatus({ ok: false, text: (e as Error).message })
+    } finally { setBusy(false) }
+  }
+  const options = scenes ?? (o.scene ? [o.scene] : [])
+  return (
+    <div className="col" style={{ gap: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
+      <div className="url-group-head">Switch OBS when I go live</div>
+      <label className="row"><input type="checkbox" checked={o.switchOnLive} onChange={(e) => set({ switchOnLive: e.target.checked })} /> Go Live puts the scripture scene on air in OBS (no need to touch OBS)</label>
+      <div className="grid2">
+        <label className="field"><span>OBS address (this PC: 127.0.0.1)</span>
+          <input className="input" defaultValue={o.host} onBlur={(e) => { const h = e.target.value.trim() || '127.0.0.1'; if (h !== o.host) set({ host: h }) }} /></label>
+        <label className="field"><span>WebSocket port</span>
+          <input className="input" type="number" min={1} max={65535} defaultValue={o.port} onBlur={(e) => { const p = Number(e.target.value); if (p >= 1 && p <= 65535 && p !== o.port) set({ port: p }) }} /></label>
+        <label className="field"><span>WebSocket password {o.passwordSet ? '(saved)' : ''}</span>
+          <div className="row"><input className="input grow" type="password" value={password} placeholder={o.passwordSet ? '••••••••' : 'From OBS: Show Connect Info'} onChange={(e) => setPassword(e.target.value)} />
+            <button className="btn" onClick={() => attempt(async () => { await call('obs.setPassword', password); setPassword('') })}>Save</button></div></label>
+        <label className="field"><span>Go Live switches for</span>
+          <select className="select" value={o.switchFor} onChange={(e) => set({ switchFor: e.target.value as Settings['obs']['switchFor'] })}>
+            <option value="bible">Bible verses only</option>
+            <option value="all">Everything I put live (songs, pictures too)</option>
+          </select></label>
+        <label className="field"><span>Scripture scene in OBS</span>
+          <select className="select" value={o.scene} onChange={(e) => set({ scene: e.target.value })}>
+            <option value="">{scenes ? 'Choose the scene' : 'Press “Load scenes from OBS”'}</option>
+            {options.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select></label>
+        <div className="row" style={{ alignSelf: 'end' }}>
+          <button className="btn" disabled={busy} onClick={load}>Load scenes from OBS</button>
+          <button className="btn" disabled={busy || !o.scene} onClick={test}>Test switch</button>
+        </div>
+      </div>
+      {status && <div className={status.ok ? 'muted' : 'field-error'}>{status.text}</div>}
+      <p className="muted">In OBS: Tools ▸ WebSocket Server Settings ▸ tick “Enable WebSocket server”, then “Show Connect Info” for the port and password. OBS uses its current transition (Fade, Cut…). In Studio Mode the scene goes to Preview and then the transition runs.</p>
+    </div>
+  )
+}
+
 /** S12 + S28 settings. Changes save immediately. */
 export function SettingsDialog({ onClose }: { onClose(): void }) {
   const { settings, themes, bibles, updateSettings, modal } = useStore()
@@ -173,6 +235,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
             <label className="row"><input type="checkbox" checked={s.obs.transparent} onChange={(e) => save({ obs: { ...s.obs, transparent: e.target.checked } })} /> Transparent background in OBS (words over the camera)</label>
           </div>
           <p className="muted">In OBS: Sources ▸ + ▸ Browser. Paste the OBS address, set width 1920 and height 1080, and untick “Shutdown source when not visible”. Put it above the camera source. The “Lower third (for the stream)” theme puts the words at the bottom.</p>
+          <ObsSwitchSettings s={s} save={save} />
         </>
       )}
 

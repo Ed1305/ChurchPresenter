@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 
-const EVENTS = new Set(['live:state', 'settings:changed', 'speech:transcript', 'displays:changed', 'service:changed', 'service:add'])
+const EVENTS = new Set(['live:state', 'settings:changed', 'speech:transcript', 'displays:changed', 'service:changed', 'service:add', 'obs:status'])
 
 const bridge = {
   call: (method: string, ...args: unknown[]) => ipcRenderer.invoke('api', method, args),
