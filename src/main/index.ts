@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, screen, shell } from 'electron'
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { extname, join, resolve, sep } from 'node:path'
@@ -13,6 +13,9 @@ import { LiveController } from './live'
 import { DeepgramStream } from './speech/deepgram'
 import { LanServer } from './lan'
 import { ObsClient } from './obs'
+import { EsvClient } from './esv'
+import { ApiBibleClient } from './apibible'
+import { apiBibleAppId, apiBibleIdOf, apiBibleInfo, ESV_ID, ESV_INFO, isOnlineBible, type ApiBibleChoice } from '@shared/online-bibles'
 import { obsAddress, obsSceneForLive } from '@shared/obs'
 import { bibleForLanguagePatch } from '@shared/verse-detect/pair'
 import { ImportError, parseBeblia, parseCsvBible, parseOpenLp, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type OpenLpRows, type ParsedBible } from './import/bibles'
@@ -106,6 +109,45 @@ app.whenReady().then(() => {
   if (readKey()) {
     const s = repos.settings.get()
     if (!s.detect.deepgramKeySet) repos.settings.set({ detect: { ...s.detect, deepgramKeySet: true } })
+  }
+
+  // ESV: read from Crossway's ESV API with the church's own key, kept encrypted like the others.
+  const esvKeyFile = join(dataDir, 'esv-key.bin')
+  const readEsvKey = (): string | null => {
+    try {
+      if (!existsSync(esvKeyFile)) return null
+      const buf = readFileSync(esvKeyFile)
+      const k = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8')
+      return k.trim() || null
+    } catch { return null }
+  }
+  const esv = new EsvClient(readEsvKey)
+  if (!!readEsvKey() !== repos.settings.get().esvKeySet) repos.settings.set({ esvKeySet: !!readEsvKey() })
+
+  // API.Bible: the church's own key, kept encrypted on this PC only. The Bibles it can read are listed
+  // in Settings, and the ones ticked there show up in the Bible tab next to the installed ones.
+  const apiBibleKeyFile = join(dataDir, 'apibible-key.bin')
+  const readApiBibleKey = (): string | null => {
+    try {
+      if (!existsSync(apiBibleKeyFile)) return null
+      const buf = readFileSync(apiBibleKeyFile)
+      const k = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8')
+      return k.trim() || null
+    } catch { return null }
+  }
+  const apiBible = new ApiBibleClient(readApiBibleKey)
+  {
+    const a = repos.settings.get().apiBible
+    if (!!readApiBibleKey() !== a.keySet) repos.settings.set({ apiBible: { ...a, keySet: !!readApiBibleKey() } })
+  }
+  /** Settings that point at an online Bible that is gone go back to an installed Bible of the same language. */
+  const dropOnline = (gone: (id: string) => boolean) => {
+    const s = repos.settings.get()
+    const installed = repos.bibles.list()
+    const fallback = (lang: 'en' | 'fr') => installed.find((b) => b.abbreviation === (lang === 'fr' ? 'LSG' : 'ASV')) ?? installed.find((b) => b.language === lang) ?? null
+    const langOf = (id: string) => (s.apiBible.chosen.find((c) => apiBibleAppId(c.bibleId) === id)?.language === 'fr' ? 'fr' : 'en')
+    const swap = (id: string | null) => (id && isOnlineBible(id) && gone(id) ? fallback(langOf(id))?.id ?? null : id)
+    return { defaultBibleId: swap(s.defaultBibleId), secondBibleId: swap(s.secondBibleId), detect: { ...s.detect, bibleEn: swap(s.detect.bibleEn), bibleFr: swap(s.detect.bibleFr) } }
   }
 
   const live = new LiveController(repos, (state) => broadcast('live:state', state))
@@ -231,7 +273,67 @@ app.whenReady().then(() => {
       if ('lan' in patch) void startLan()
       if ('obs' in patch) obs.close() // reconnect with the new address next time
     },
+    online: {
+      list: () => [
+        ...(readEsvKey() ? [ESV_INFO] : []),
+        ...(readApiBibleKey() ? repos.settings.get().apiBible.chosen.map(apiBibleInfo) : [])
+      ],
+      async passage(id, ref) {
+        const bibleId = apiBibleIdOf(id)
+        if (bibleId) return apiBible.passage(bibleId, ref)
+        return { verses: await esv.passage(ref) }
+      }
+    },
     extra: {
+      'esv.setKey'(key: string) {
+        const k = String(key ?? '').trim()
+        if (k) writeFileSync(esvKeyFile, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(k) : Buffer.from(k))
+        else if (existsSync(esvKeyFile)) rmSync(esvKeyFile)
+        esv.clear()
+        let s = repos.settings.set({ esvKeySet: !!k })
+        // the ESV is gone: any setting that pointed at it goes back to an installed English Bible
+        if (!k) s = repos.settings.set(dropOnline((id) => id === ESV_ID))
+        broadcast('settings:changed', s)
+        return s
+      },
+      'apibible.setKey'(key: string) {
+        const k = String(key ?? '').trim()
+        if (k) writeFileSync(apiBibleKeyFile, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(k) : Buffer.from(k))
+        else if (existsSync(apiBibleKeyFile)) rmSync(apiBibleKeyFile)
+        apiBible.clear()
+        let s = repos.settings.get()
+        if (!k) s = repos.settings.set(dropOnline((id) => apiBibleIdOf(id) !== null))
+        s = repos.settings.set({ apiBible: { keySet: !!k, chosen: k ? s.apiBible.chosen : [] } })
+        broadcast('settings:changed', s)
+        return s
+      },
+      async 'apibible.list'() {
+        if (!readApiBibleKey()) throw new UserError('Paste the API.Bible key and press Save first.')
+        try { return await apiBible.bibles() } catch (e) { throw new UserError((e as Error).message) }
+      },
+      'apibible.setChosen'(chosen: ApiBibleChoice[]) {
+        const clean: ApiBibleChoice[] = (Array.isArray(chosen) ? chosen : [])
+          .filter((c) => c && typeof c.bibleId === 'string' && c.bibleId.trim())
+          .map((c) => ({
+            bibleId: c.bibleId.trim(),
+            name: String(c.name ?? c.bibleId).slice(0, 120),
+            abbreviation: String(c.abbreviation ?? '').slice(0, 12) || 'BIBLE',
+            language: c.language === 'fr' ? 'fr' : c.language === 'en' ? 'en' : 'other'
+          }))
+        const keep = new Set(clean.map((c) => apiBibleAppId(c.bibleId)))
+        // swap away from unticked Bibles while the old list still says which language they were
+        let s = repos.settings.set(dropOnline((id) => apiBibleIdOf(id) !== null && !keep.has(id)))
+        s = repos.settings.set({ apiBible: { ...s.apiBible, chosen: clean } })
+        broadcast('settings:changed', s)
+        return s
+      },
+      async 'esv.test'() {
+        if (!readEsvKey()) throw new UserError('Paste the ESV key and press Save first.')
+        try {
+          const v = await esv.passage({ book: 43, chapter: 3, verseFrom: 16 })
+          return { ok: v.length > 0 }
+        } catch (e) { throw new UserError((e as Error).message) }
+      },
       'obs.setPassword'(password: string) {
         const pw = String(password ?? '').trim()
         writeFileSync(obsSecretFile, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(pw) : Buffer.from(pw))

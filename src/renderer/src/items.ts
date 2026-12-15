@@ -1,5 +1,6 @@
 // Turn library content into service items (snapshots that keep playing even if the source changes).
 import { bibleFooter, bibleToSlides, customToSlides, displayTitle, songFooter, songToSlides } from '@shared/slides'
+import { isOnlineBible } from '@shared/online-bibles'
 import type { CustomSlideSet, ServiceItem, Settings, Song, VerseRange } from '@shared/types'
 
 export function songItem(song: Song, settings: Settings): ServiceItem {
@@ -14,7 +15,7 @@ export function bibleItem(range: VerseRange, settings: Settings): ServiceItem {
     id: crypto.randomUUID(), kind: 'bible', refId: null,
     title: range.second ? `${range.label} (${range.bible.abbreviation} / ${range.second.bible.abbreviation})` : `${range.label} (${range.bible.abbreviation})`,
     notes: '', themeId: null,
-    payload: { slides: bibleToSlides(range, settings.bibleLayout, settings.showVerseNumbers), footer: bibleFooter(range), bibleRef: range.ref, bibleId: range.bible.id, contentThemeId: settings.scriptureThemeId ?? null }
+    payload: { slides: bibleToSlides(range, settings.bibleLayout, settings.showVerseNumbers), footer: bibleFooter(range), bibleRef: range.ref, bibleId: range.bible.id, secondBibleId: range.second?.bible.id ?? null, ...(isOnlineBible(range.bible.id) || isOnlineBible(range.second?.bible.id) ? { online: true } : {}), contentThemeId: settings.scriptureThemeId ?? null }
   }
 }
 

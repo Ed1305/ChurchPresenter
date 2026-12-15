@@ -222,6 +222,15 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.shown.recent()).toHaveLength(1)
   })
 
+  it('keeps only the reference of an online (ESV) passage, not its text', () => {
+    r.shown.clear()
+    const ref = { book: 43, chapter: 3, verseFrom: 16 }
+    r.shown.log({ id: 'x', kind: 'bible', refId: null, title: 'Jean 3:16 (LSG / ESV)', notes: '', themeId: null,
+      payload: { slides: [{ label: 'v16', text: 'placeholder' }], footer: [], bibleRef: ref, bibleId: 'lsg', secondBibleId: 'online:esv', online: true } })
+    const [row] = r.shown.recent()
+    expect(row.item.payload.slides).toEqual([])
+    expect([row.item.payload.bibleRef, row.item.payload.secondBibleId]).toEqual([ref, 'online:esv'])
+  })
 
   it('moves the app’s own server off OBS’s port 4455 at start-up', () => {
     r.settings.set({ lan: { ...r.settings.get().lan, port: 4455 } })
