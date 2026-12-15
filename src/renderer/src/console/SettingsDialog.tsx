@@ -157,15 +157,15 @@ function ApiBibleSettings({ s }: { s: Settings }) {
           {s.apiBible.keySet && <button className="btn ghost" onClick={() => setApiKey('')}>Remove</button>}</div></label>
       {error && <div className="field-error">{error}</div>}
       {s.apiBible.keySet && shown.length > 0 && (
-        <div className="col" style={{ gap: 'var(--space-2)', maxHeight: 240, overflowY: 'auto' }}>
+        <div className="bible-pick-list">
           {(['en', 'fr', 'other'] as const).map((lang) => {
             const group = shown.filter((b) => b.language === lang)
             if (!group.length) return null
             return (
-              <div key={lang} className="col" style={{ gap: 'var(--space-1)' }}>
-                <div className="muted">{LANG_LABEL[lang]}</div>
+              <div key={lang} className="bible-pick-group">
+                <div className="muted bible-pick-head">{LANG_LABEL[lang]}</div>
                 {group.map((b) => (
-                  <label key={b.bibleId} className="row" style={{ gap: 'var(--space-2)' }}>
+                  <label key={b.bibleId} className="bible-pick-item">
                     <input type="checkbox" checked={chosen.has(b.bibleId)} onChange={(e) => toggle(b, e.target.checked)} />
                     <span>{b.abbreviation} · {b.name}</span>
                   </label>
