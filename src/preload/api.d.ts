@@ -4,7 +4,7 @@ declare global {
   interface Window {
     cp: {
       call(method: string, ...args: unknown[]): Promise<{ ok: true; data: any } | { ok: false; error: string; examples?: string[] }>
-      on(event: 'live:state' | 'settings:changed' | 'speech:transcript' | 'displays:changed' | 'service:changed' | 'service:add', cb: (payload: any) => void): () => void
+      on(event: 'live:state' | 'settings:changed' | 'speech:transcript' | 'displays:changed' | 'service:changed' | 'service:add' | 'obs:status', cb: (payload: any) => void): () => void
       sendAudio(chunk: ArrayBuffer): void
     }
   }

@@ -159,7 +159,21 @@ export interface Settings {
   firstRunDone: boolean
   customTags: { tag: string; description: string; open: string; close: string }[]
   lan: { enabled: boolean; port: number; pin: string }
-  obs: { themeId: string | null; transparent: boolean }
+  obs: {
+    themeId: string | null
+    transparent: boolean
+    /** Go Live switches OBS to `scene` through obs-websocket (OBS 28+: Tools > WebSocket Server Settings) */
+    switchOnLive: boolean
+    /** OBS's address, usually this PC */
+    host: string
+    port: number
+    /** the scene that shows the scripture, exactly as named in OBS */
+    scene: string
+    /** 'bible': only Bible passages switch OBS; 'all': anything that goes live */
+    switchFor: 'bible' | 'all'
+    /** an obs-websocket password is saved (encrypted, outside the settings table) */
+    passwordSet: boolean
+  }
   detect: {
     engine: DetectEngine
     model: 'base' | 'small'

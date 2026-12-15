@@ -5,14 +5,17 @@ import { gunzipSync } from 'node:zlib'
 import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { DisplayInfo } from '@shared/types'
-import { openDb } from './db'
+import { openDb, readSqlite } from './db'
 import { createRepos } from './db/repos'
 import { seed } from './db/seed'
 import { createApi } from './ipc'
 import { LiveController } from './live'
 import { DeepgramStream } from './speech/deepgram'
 import { LanServer } from './lan'
-import { ImportError, parseBeblia, parseCsvBible, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type ParsedBible } from './import/bibles'
+import { ObsClient } from './obs'
+import { obsAddress, obsSceneForLive } from '@shared/obs'
+import { bibleForLanguagePatch } from '@shared/verse-detect/pair'
+import { ImportError, parseBeblia, parseCsvBible, parseOpenLp, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type OpenLpRows, type ParsedBible } from './import/bibles'
 import { UserError, type BibleBundle } from './db/repos'
 import { parseSongFile } from './import/songs'
 import type { Service } from '@shared/types'
@@ -22,6 +25,7 @@ let consoleWin: BrowserWindow | null = null
 let displayWin: BrowserWindow | null = null
 let stageWin: BrowserWindow | null = null
 let deepgram: DeepgramStream | null = null
+const obs = new ObsClient()
 
 // local files (theme images, media) are served through cpmedia:// so the renderer never needs file:// access
 // The installed app serves its own pages from app://local/ rather than file://. Chromium does not let
@@ -106,6 +110,31 @@ app.whenReady().then(() => {
 
   const live = new LiveController(repos, (state) => broadcast('live:state', state))
 
+  // OBS: Go Live puts the scripture scene on air (Settings > Stage & OBS). The obs-websocket
+  // password is kept encrypted next to the Deepgram key, never in the settings table.
+  const obsSecretFile = join(dataDir, 'obs-secret.bin')
+  const readObsPassword = (): string | null => {
+    try {
+      if (!existsSync(obsSecretFile)) return null
+      const buf = readFileSync(obsSecretFile)
+      const pw = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8')
+      return pw || null
+    } catch { return null }
+  }
+  const obsUrl = () => { const o = repos.settings.get().obs; return obsAddress(o.host, o.port) }
+  let obsQueue: Promise<unknown> = Promise.resolve()
+  live.onGoLive = (item) => {
+    const scene = obsSceneForLive(item.kind, repos.settings.get().obs)
+    if (!scene) return
+    // one switch at a time, so quick Go Lives never fire two transitions over each other
+    obsQueue = obsQueue.then(() => obs.switchTo(obsUrl(), readObsPassword(), scene))
+      .then((r) => broadcast('obs:status', { ok: true, ...r }))
+      .catch((e: Error) => {
+        console.warn('[obs]', e.message)
+        broadcast('obs:status', { ok: false, scene, error: e.message })
+      })
+  }
+
   function openDisplay(id?: number | null) {
     const displays = screen.getAllDisplays()
     const s = repos.settings.get()
@@ -150,6 +179,18 @@ app.whenReady().then(() => {
       if (format === 'bundle') {
         const bundle = JSON.parse(gunzipSync(readFileSync(paths[0])).toString('utf8')) as BibleBundle
         r = { bundle, verses: bundle.books.reduce((n, b) => n + b.chapters.reduce((m, c) => m + c.filter(Boolean).length, 0), 0), warnings: [] }
+      } else if (format === 'openlp') {
+        let rows: OpenLpRows
+        try {
+          rows = readSqlite(paths[0], {
+            meta: 'SELECT key, value FROM metadata',
+            books: 'SELECT id, book_reference_id, name FROM book',
+            verses: 'SELECT book_id, chapter, verse, text FROM verse'
+          }) as unknown as OpenLpRows
+        } catch (e) {
+          throw new UserError(`That doesn't look like an OpenLP Bible file (${(e as Error).message}). Pick a .sqlite file from OpenLP's bibles folder.`)
+        }
+        r = parseOpenLp(rows)
       } else if (format === 'csv') {
         if (paths.length !== 2) throw new UserError('CSV Bibles come as two files: pick the books file and the verses file together.')
         const [a, b] = paths.map(text)
@@ -186,8 +227,28 @@ app.whenReady().then(() => {
   }
 
   const { call } = createApi(repos, live, {
-    onSettings(patch) { if ('lan' in patch) void startLan() },
+    onSettings(patch) {
+      if ('lan' in patch) void startLan()
+      if ('obs' in patch) obs.close() // reconnect with the new address next time
+    },
     extra: {
+      'obs.setPassword'(password: string) {
+        const pw = String(password ?? '').trim()
+        writeFileSync(obsSecretFile, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(pw) : Buffer.from(pw))
+        obs.close()
+        const o = repos.settings.get().obs
+        const s = repos.settings.set({ obs: { ...o, passwordSet: !!pw } })
+        broadcast('settings:changed', s)
+        return s
+      },
+      async 'obs.scenes'() {
+        try { return await obs.scenes(obsUrl(), readObsPassword()) } catch (e) { throw new UserError((e as Error).message) }
+      },
+      async 'obs.test'() {
+        const o = repos.settings.get().obs
+        if (!o.scene.trim()) throw new UserError('Pick the OBS scene first.')
+        try { return await obs.switchTo(obsUrl(), readObsPassword(), o.scene.trim()) } catch (e) { throw new UserError((e as Error).message) }
+      },
       'lan.info': () => lan?.info ?? { running: false, port: 0, urls: [], clients: 0 },
       'lan.restart': () => startLan(),
       async 'media.pickBackground'(kind: 'image' | 'video') {
@@ -328,9 +389,14 @@ app.whenReady().then(() => {
       },
       async 'bibles.pickFiles'(format: BibleFormat) {
         const filters = format === 'csv' ? [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+          : format === 'openlp' ? [{ name: 'OpenLP Bible', extensions: ['sqlite', 'sqlite3', 'db'] }, { name: 'All files', extensions: ['*'] }]
           : format === 'bundle' ? [{ name: 'ChurchPresenter Bible', extensions: ['gz'] }]
           : [{ name: 'Bible XML', extensions: ['xml', 'osis', 'zef', 'txt'] }, { name: 'All files', extensions: ['*'] }]
-        const r = await dialog.showOpenDialog(consoleWin!, { title: 'Choose the Bible file', properties: format === 'csv' ? ['openFile', 'multiSelections'] : ['openFile'], filters })
+        const openlpDir = join(app.getPath('appData'), 'openlp', 'data', 'bibles')
+        const r = await dialog.showOpenDialog(consoleWin!, {
+          title: 'Choose the Bible file', properties: format === 'csv' ? ['openFile', 'multiSelections'] : ['openFile'], filters,
+          ...(format === 'openlp' && existsSync(openlpDir) ? { defaultPath: openlpDir } : {})
+        })
         return r.canceled ? [] : r.filePaths
       },
       'bibles.inspect'(format: BibleFormat, paths: string[]) {
@@ -338,16 +404,22 @@ app.whenReady().then(() => {
         const { books, ...meta } = r.bundle
         return { ...meta, books: books.length, verses: r.verses, warnings: r.warnings }
       },
-      'bibles.import'(format: BibleFormat, paths: string[], meta: Pick<BibleBundle, 'name' | 'abbreviation' | 'language' | 'copyright'>) {
+      'bibles.import'(format: BibleFormat, paths: string[], meta: Pick<BibleBundle, 'name' | 'abbreviation' | 'language' | 'copyright'> & { useForLanguage?: boolean }) {
         const r = parseBible(format, paths)
         if (!meta.name?.trim()) throw new UserError('Give the Bible a name.')
         if (!meta.abbreviation?.trim()) throw new UserError('Give the Bible a short name, such as LSG.')
-        const info = repos.bibles.importBundle({ ...r.bundle, ...meta, name: meta.name.trim(), abbreviation: meta.abbreviation.trim().toUpperCase() })
+        const { useForLanguage, ...m } = meta
+        const info = repos.bibles.importBundle({ ...r.bundle, ...m, name: m.name.trim(), abbreviation: m.abbreviation.trim().toUpperCase() })
         parsed.clear()
-        // first Bible in a language becomes the verse-detection Bible for that language
         const s = repos.settings.get()
-        if (info.language === 'fr' && !s.detect.bibleFr) repos.settings.set({ detect: { ...s.detect, bibleFr: info.id } })
-        if (info.language === 'en' && !s.detect.bibleEn) repos.settings.set({ detect: { ...s.detect, bibleEn: info.id } })
+        if (useForLanguage) {
+          // "use this one for English/French": every place that shows that language switches to it
+          repos.settings.set(bibleForLanguagePatch(s, repos.bibles.list(), info))
+        } else {
+          // first Bible in a language becomes the verse-detection Bible for that language
+          if (info.language === 'fr' && !s.detect.bibleFr) repos.settings.set({ detect: { ...s.detect, bibleFr: info.id } })
+          if (info.language === 'en' && !s.detect.bibleEn) repos.settings.set({ detect: { ...s.detect, bibleEn: info.id } })
+        }
         broadcast('settings:changed', repos.settings.get())
         return info
       }
@@ -432,4 +504,4 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => app.quit())
-app.on('before-quit', () => { void lan?.stop() })
+app.on('before-quit', () => { void lan?.stop(); obs.close() })

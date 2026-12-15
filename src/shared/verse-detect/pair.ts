@@ -23,3 +23,23 @@ export function frenchFirst(primary: Pick<BibleInfo, 'id' | 'language'>, second:
   if (dualLanguage && second && primary.language === 'en' && second.language === 'fr') return [second.id, primary.id]
   return [primary.id, second?.id ?? null]
 }
+
+/**
+ * Settings that make `bible` the Bible for its language everywhere: the English (or French)
+ * line under a passage, the Library's version pickers and verse detection. Slots that hold a
+ * Bible of another language are left alone.
+ */
+export function bibleForLanguagePatch(
+  s: Pick<Settings, 'detect' | 'defaultBibleId' | 'secondBibleId'>,
+  bibles: Pick<BibleInfo, 'id' | 'language'>[],
+  bible: Pick<BibleInfo, 'id' | 'language'>
+): Partial<Settings> {
+  if (bible.language !== 'en' && bible.language !== 'fr') return {}
+  const lang = (id: string | null) => bibles.find((b) => b.id === id)?.language
+  const patch: Partial<Settings> = {
+    detect: { ...s.detect, ...(bible.language === 'en' ? { bibleEn: bible.id } : { bibleFr: bible.id }) }
+  }
+  if (!s.defaultBibleId || lang(s.defaultBibleId) === bible.language) patch.defaultBibleId = bible.id
+  else if (!s.secondBibleId || lang(s.secondBibleId) === bible.language) patch.secondBibleId = bible.id
+  return patch
+}

@@ -17,6 +17,9 @@ export class LiveController {
   private loopTimer: NodeJS.Timeout | null = null
   private alertTimer: NodeJS.Timeout | null = null
 
+  /** Called after every Go Live (button, Enter, phone remote, next item); used to switch OBS. */
+  onGoLive: ((item: ServiceItem) => void) | null = null
+
   constructor(private repos: Repos, private emit: (s: LiveState) => void) {}
 
   private push(): LiveState {
@@ -82,7 +85,9 @@ export class LiveController {
       try { this.repos.songs.logUsage(item.refId, item.title) } catch { /* usage log is best effort */ }
     }
     this.restartLoop()
-    return this.push()
+    const state = this.push()
+    try { this.onGoLive?.(item) } catch { /* never let a listener stop Go Live */ }
+    return state
   }
 
   /** Preview -> live, keeping the previewed slide. */

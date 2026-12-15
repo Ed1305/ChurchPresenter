@@ -73,6 +73,25 @@ export function openDb(file: string): Db {
   return db
 }
 
+/** Runs read-only queries against someone else's SQLite file (e.g. an OpenLP Bible), without migrating it. */
+export function readSqlite<T extends Record<string, string>>(file: string, queries: T): { [K in keyof T]: Record<string, unknown>[] } {
+  let raw: any
+  try {
+    const Better = require('better-sqlite3')
+    raw = new Better(file, { readonly: true, fileMustExist: true })
+  } catch {
+    const { DatabaseSync } = require('node:sqlite')
+    raw = new DatabaseSync(file, { readOnly: true })
+  }
+  try {
+    const out = {} as { [K in keyof T]: Record<string, unknown>[] }
+    for (const k of Object.keys(queries) as (keyof T)[]) out[k] = raw.prepare(queries[k]).all()
+    return out
+  } finally {
+    raw.close()
+  }
+}
+
 function migrate(db: Db): void {
   const row = db.prepare('PRAGMA user_version').get<{ user_version: number }>()
   let version = row?.user_version ?? 0

@@ -5,8 +5,9 @@ import { call } from '../api'
 import { Modal } from '../components/Modal'
 import { useStore } from '../store'
 
-type Format = 'osis' | 'zefania' | 'opensong' | 'beblia' | 'csv' | 'bundle'
+type Format = 'osis' | 'zefania' | 'opensong' | 'beblia' | 'csv' | 'bundle' | 'openlp'
 const FORMATS: { id: Format; label: string; hint: string }[] = [
+  { id: 'openlp', label: 'OpenLP Bible (.sqlite)', hint: 'A Bible already in OpenLP. OpenLP keeps them in %APPDATA%\\openlp\\data\\bibles (the picker opens there).' },
   { id: 'osis', label: 'OSIS (.xml)', hint: 'The most common format. Sword modules can be converted with mod2osis.' },
   { id: 'zefania', label: 'Zefania (.xml)', hint: 'Unzip the download first, then pick the .xml file.' },
   { id: 'opensong', label: 'OpenSong', hint: 'Files from the OpenSong Bibles folder (they often have no extension).' },
@@ -23,6 +24,7 @@ export function BibleImportDialog({ onClose }: { onClose(): void }) {
   const [paths, setPaths] = useState<string[]>([])
   const [info, setInfo] = useState<Inspect | null>(null)
   const [meta, setMeta] = useState({ name: '', abbreviation: '', language: 'fr' as Inspect['language'], copyright: '' })
+  const [useFor, setUseFor] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -43,7 +45,7 @@ export function BibleImportDialog({ onClose }: { onClose(): void }) {
     setError(null)
     setBusy('Installing… this takes a few seconds for a whole Bible.')
     try {
-      const b = await call<BibleInfo>('bibles.import', format, paths, meta)
+      const b = await call<BibleInfo>('bibles.import', format, paths, { ...meta, useForLanguage: useFor && meta.language !== 'other' })
       await useStore.getState().loadAll()
       useStore.getState().toast(`${b.name} is installed`, 'success')
       onClose()
@@ -79,6 +81,9 @@ export function BibleImportDialog({ onClose }: { onClose(): void }) {
               </select></label>
             <label className="field"><span>Copyright (shown under the verses)</span><input className="input" value={meta.copyright} onChange={(e) => setMeta({ ...meta, copyright: e.target.value })} /></label>
           </div>
+          {meta.language !== 'other' && (
+            <label className="row"><input type="checkbox" checked={useFor} onChange={(e) => setUseFor(e.target.checked)} /> Use it for {meta.language === 'en' ? 'English' : 'French'} verses everywhere (the {meta.language === 'en' ? 'English' : 'French'} line, the Library and verse detection)</label>
+          )}
           <span className="muted">Only install translations your church may use. Many modern translations need a licence to project.</span>
         </>
       )}

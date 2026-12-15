@@ -1,7 +1,7 @@
 // Whitelisted API exposed to the renderer (and later to LAN clients). Every method returns
 // { ok: true, data } or { ok: false, error } so friendly messages reach the UI intact.
 import { parseTypedReference, type ScriptureRef } from '@shared/verse-detect/parse'
-import { frenchFirst } from '@shared/verse-detect/pair'
+import { frenchFirst, bibleForLanguagePatch } from '@shared/verse-detect/pair'
 import type { BlankMode, Detection, Service, ServiceItem, Settings, SongSearchField, ThemeData } from '@shared/types'
 import type { Repos } from './db/repos'
 import { UserError } from './db/repos'
@@ -80,6 +80,14 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     'bibles.searchText': (bibleId: string, q: string, mode?: 'all' | 'any') => repos.bibles.searchText(bibleId, q, mode),
     'bibles.chapterCount': (bibleId: string, book: number) => repos.bibles.chapterCount(bibleId, book),
     'bibles.verseCount': (bibleId: string, book: number, chapter: number) => repos.bibles.verseCount(bibleId, book, chapter),
+    'bibles.useForLanguage': (id: string) => {
+      const list = repos.bibles.list()
+      const b = list.find((x) => x.id === id)
+      if (!b) throw new UserError('That Bible is not installed.')
+      const s = repos.settings.set(bibleForLanguagePatch(repos.settings.get(), list, b))
+      hooks.broadcast('settings:changed', s)
+      return s
+    },
     'bibles.delete': (id: string) => repos.bibles.delete(id),
     'bibles.update': (id: string, meta: Parameters<Repos['bibles']['update']>[1]) => repos.bibles.update(id, meta),
     'usage.report': (from: string, to: string) => repos.usage.report(from, to),

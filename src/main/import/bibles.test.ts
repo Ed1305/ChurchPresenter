@@ -72,3 +72,34 @@ describe('Bible importers', () => {
     expect(() => parseZefania('<XMLBIBLE></XMLBIBLE>')).toThrow(/No verses/)
   })
 })
+
+describe('OpenLP Bible import', () => {
+  const rows = (verses: number) => ({
+    meta: [{ key: 'name', value: 'NIV' }, { key: 'copyright', value: 'Copyright Biblica' }, { key: 'download_source', value: 'BibleGateway' }],
+    books: [{ id: 1, book_reference_id: 43, name: 'John' }, { id: 2, book_reference_id: 1, name: 'Genesis' }, { id: 3, book_reference_id: 70, name: 'Tobit' }],
+    verses: [
+      { book_id: 1, chapter: 3, verse: 16, text: 'For God so loved the world' },
+      { book_id: 2, chapter: 1, verse: 1, text: 'In the beginning &amp; <b>then</b>' },
+      { book_id: 3, chapter: 1, verse: 1, text: 'skipped' },
+      ...Array.from({ length: verses }, (_, i) => ({ book_id: 2, chapter: 2, verse: i + 1, text: `v${i + 1}` }))
+    ]
+  })
+  it('reads books, verses, name and language', async () => {
+    const { parseOpenLp } = await import('./bibles')
+    const r = parseOpenLp(rows(0))
+    expect(r.bundle.name).toBe('NIV')
+    expect(r.bundle.abbreviation).toBe('NIV')
+    expect(r.bundle.language).toBe('en')
+    expect(r.bundle.copyright).toBe('Copyright Biblica')
+    expect(r.bundle.books.map((b) => b.ref)).toEqual([1, 43])
+    expect(r.bundle.books[1].chapters[2][15]).toBe('For God so loved the world')
+    expect(r.bundle.books[0].chapters[0][0]).toBe('In the beginning & then')
+    expect(r.verses).toBe(2)
+    expect(r.warnings.join(' ')).toMatch(/canon/)
+    expect(r.warnings.join(' ')).toMatch(/BibleGateway one chapter at a time/)
+  })
+  it('does not warn about a whole Bible', async () => {
+    const { parseOpenLp } = await import('./bibles')
+    expect(parseOpenLp(rows(31100)).warnings.some((w) => /chapter at a time/.test(w))).toBe(false)
+  })
+})

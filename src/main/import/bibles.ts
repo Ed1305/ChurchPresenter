@@ -4,7 +4,7 @@ import { BOOKS, normalize } from '@shared/books'
 import { ordinalValue } from '@shared/numbers'
 import type { BibleBundle } from '../db/repos'
 
-export type BibleFormat = 'osis' | 'zefania' | 'opensong' | 'beblia' | 'csv' | 'bundle'
+export type BibleFormat = 'osis' | 'zefania' | 'opensong' | 'beblia' | 'csv' | 'bundle' | 'openlp'
 
 export interface ParsedBible {
   bundle: BibleBundle
@@ -258,6 +258,62 @@ export function parseBeblia(xml: string): ParsedBible {
     }
   }
   return finish(bundle, chapters, new Map(), [])
+}
+
+// ---------------- OpenLP Bible database (.sqlite) ----------------
+// OpenLP keeps each Bible as an SQLite file (%APPDATA%\openlp\data\bibles\*.sqlite) with the
+// tables metadata(key, value), book(id, book_reference_id, name) and verse(book_id, chapter,
+// verse, text). book_reference_id 1-66 is the usual Protestant order; 67+ (deuterocanon) is skipped.
+export interface OpenLpRows {
+  meta: { key: string; value: string | null }[]
+  books: { id: number; book_reference_id: number; name: string | null }[]
+  verses: { book_id: number; chapter: number; verse: number; text: string | null }[]
+}
+
+const WHOLE_BIBLE_VERSES = 31000
+
+export function parseOpenLp(rows: OpenLpRows): ParsedBible {
+  const warnings: string[] = []
+  const meta = new Map(rows.meta.map((m) => [String(m.key).toLowerCase(), (m.value ?? '').trim()]))
+  const name = meta.get('name') || meta.get('download_name') || ''
+  // a short name like "NIV" doubles as the abbreviation
+  const abbreviation = /^[A-Z0-9-]{2,8}$/.test(name) ? name : undefined
+  const refOf = new Map<number, number>()
+  const names = new Map<number, string>()
+  let skippedBooks = 0
+  for (const b of rows.books) {
+    const ref = Number(b.book_reference_id)
+    if (ref >= 1 && ref <= 66) { refOf.set(Number(b.id), ref); if (b.name) names.set(ref, b.name) } else skippedBooks++
+  }
+  // language from the book names OpenLP stored (Genesis / Genèse ...)
+  let en = 0, fr = 0
+  for (const [ref, n] of names) {
+    const book = BOOKS[ref - 1]
+    const x = normalize(n)
+    if (normalize(book.en) === normalize(book.fr)) continue
+    if (x === normalize(book.en)) en++
+    else if (x === normalize(book.fr)) fr++
+  }
+  const bundle = emptyBundle({
+    name: name || undefined, abbreviation,
+    language: en > fr ? 'en' : fr > en ? 'fr' : 'other',
+    copyright: meta.get('copyright') ?? ''
+  })
+  const chapters = new Map<number, string[][]>()
+  for (const v of rows.verses) {
+    const ref = refOf.get(Number(v.book_id))
+    if (!ref) continue
+    put(chapters, ref, Number(v.chapter), Number(v.verse), cleanXml(String(v.text ?? '')))
+  }
+  if (skippedBooks) warnings.push(`Skipped ${skippedBooks} books that are not in the 66-book canon.`)
+  const r = finish(bundle, chapters, names, warnings)
+  if (r.verses < WHOLE_BIBLE_VERSES) {
+    const source = meta.get('download_source')
+    r.warnings.push(source
+      ? `OpenLP downloaded this Bible from ${source} one chapter at a time, so it only holds the ${r.verses} verses that were opened in OpenLP. Other verses will be missing.`
+      : `This Bible has only ${r.verses} verses (a whole Bible has about 31,100), so some books or chapters are missing.`)
+  }
+  return r
 }
 
 /** Guess the format from the file contents (used to pre-select the choice in the dialog). */
