@@ -8,6 +8,7 @@ import {
   SCRIPTURE_SHADOW_SIZE, SCRIPTURE_TEXT_SIZE, SCRIPTURE_TEXT_WEIGHT
 } from '@shared/theme'
 import type { SongInput } from '@shared/types'
+import { safeLanPort } from '@shared/obs'
 import type { BibleBundle, Repos } from './repos'
 
 const SONGS: SongInput[] = [
@@ -129,6 +130,12 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
     }
     repos.settings.set({ bibleDefaultsVersion: 4 })
   }
+
+  // ChurchPresenter's own server must never sit on OBS's port (4455 by default): the OBS link
+  // would reach the app itself instead of OBS. Move it to a free port (normally 4316).
+  const sl = repos.settings.get()
+  const lanPort = safeLanPort(sl.lan.port, sl.obs)
+  if (lanPort !== sl.lan.port) repos.settings.set({ lan: { ...sl.lan, port: lanPort } })
 
   // theme defaults v1: a clean scripture theme in the bundled font, used for every Bible passage
   if (repos.settings.get().themeDefaultsVersion < 1) {
