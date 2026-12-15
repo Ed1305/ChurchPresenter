@@ -55,9 +55,9 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
   if (repos.songs.count() === 0) SONGS.forEach((s) => repos.songs.save(s))
 
   // install bundled Bibles that were never installed on this computer (Louis Segond and the
-  // World English Bible first, so they are the defaults)
+  // American Standard Version first, so they are the defaults)
   if (existsSync(biblesDir)) {
-    const order = ['lsg', 'web', 'bsb', 'kjv', 'darby-fr']
+    const order = ['lsg', 'asv', 'web', 'bsb', 'kjv', 'darby-fr']
     const files = readdirSync(biblesDir).filter((n) => n.endsWith('.json.gz'))
       .sort((a, b) => (order.indexOf(a.replace('.json.gz', '')) + 99) % 99 - (order.indexOf(b.replace('.json.gz', '')) + 99) % 99)
     const done = new Set(repos.settings.get().bundledInstalled)
@@ -110,6 +110,24 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
       })
     }
     repos.settings.set({ bibleDefaultsVersion: 3 })
+  }
+
+  // defaults v4: the American Standard Version for English, where English was still one the app
+  // picked (BSB or WEB); a Bible the operator chose themselves is kept
+  const s4 = repos.settings.get()
+  if (s4.bibleDefaultsVersion < 4) {
+    const list = repos.bibles.list()
+    const asv = list.find((b) => b.abbreviation === 'ASV' && b.language === 'en')
+    const old = new Set(list.filter((b) => b.abbreviation === 'BSB' || b.abbreviation === 'WEB').map((b) => b.id))
+    if (asv) {
+      const swap = (id: string | null): string | null => (id && old.has(id) ? asv.id : id)
+      repos.settings.set({
+        defaultBibleId: swap(s4.defaultBibleId),
+        secondBibleId: swap(s4.secondBibleId),
+        detect: { ...s4.detect, bibleEn: swap(s4.detect.bibleEn) }
+      })
+    }
+    repos.settings.set({ bibleDefaultsVersion: 4 })
   }
 
   // theme defaults v1: a clean scripture theme in the bundled font, used for every Bible passage

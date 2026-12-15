@@ -95,5 +95,9 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `,
   /* 2: background audio linked to a song (a backing track) */ `
 ALTER TABLE songs ADD COLUMN audio_path TEXT;
+`,
+  /* 3: scripture that went live, kept so it can be shown again (the Bible tab's "Read" list) */ `
+CREATE TABLE shown_history (id TEXT PRIMARY KEY, title TEXT NOT NULL, item TEXT NOT NULL, shown_at TEXT NOT NULL);
+CREATE INDEX shown_history_time ON shown_history(shown_at);
 `
 ]

@@ -105,6 +105,8 @@ export interface ServiceItem {
   themeId: string | null
   payload: ServiceItemPayload
 }
+/** A Bible passage that went live, kept so it can be shown again. */
+export interface ShownHistoryRow { id: string; title: string; shownAt: string; item: ServiceItem }
 export interface Service { id: string; name: string; serviceDate: string | null; themeId: string | null; items: ServiceItem[]; dirty?: boolean }
 export interface ServiceSummary { id: string; name: string; serviceDate: string | null; updatedAt: string; itemCount: number }
 

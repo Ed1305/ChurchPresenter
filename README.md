@@ -83,16 +83,19 @@ Nothing is recorded. Only the matched reference is kept in the history.
 Included and installed on first start:
 
 - **Louis Segond 1910 (LSG)**: French, public domain. The default French Bible.
-- **World English Bible (WEB)**: modern, plain English, public domain (text from ebible.org, built with `node scripts/prepare-web.mjs`). The default English Bible.
+- **American Standard Version (ASV)**: English, 1901, public domain (built with `node scripts/prepare-asv.mjs` from the `holy-bible` npm package). The default English Bible.
+- **World English Bible (WEB)**: modern, plain English, public domain (text from ebible.org, built with `node scripts/prepare-web.mjs`).
 - **King James Version (KJV)**: English, 1769 text, public domain.
 - **J.N. Darby French (DBY)**: French, 1885, public domain.
 - Berean Standard Bible (BSB): modern English, placed in the public domain by its publishers in 2023.
 
 Pick any of them in the Bible tab (main and second version); Settings ▸ Listening sets which one verse detection uses for each language.
 
-**Both languages together.** Every scripture shows in both versions: the one that was spoken or searched on top, the other underneath in italics. A verse the preacher says in French appears as LSG + WEB; one said in English appears as WEB + LSG. Turn this off in Settings ▸ General ▸ "Show every scripture in both languages". In the Bible tab, picking a French or English Bible pairs it with the other automatically.
+**Read again.** Bible ▸ Read lists every passage that went live, newest first and grouped by day, from every service. Click to preview, double-click or ▶ to show it again, + to add it to the service.
 
-**The NIV and other licensed Bibles.** The New International Version is copyrighted by Biblica, so it can't be included either. If you already have it in OpenLP, choose **Bible ▸ Add a Bible ▸ OpenLP Bible (.sqlite)**; the file picker opens OpenLP's bibles folder (`%APPDATA%\openlp\data\bibles`). Leave "Use it for English verses everywhere" ticked and the NIV replaces the WEB as the English line, in the Bible tab and for verse detection. A Bible that OpenLP downloaded from Bible Gateway only holds the chapters that were opened in OpenLP; the import tells you how many verses it found. Passages already in a service keep their old text until you add them again.
+**Both languages together.** Every scripture shows in both versions: the one that was spoken or searched on top, the other underneath in italics. A verse the preacher says in French appears as LSG + ASV; one said in English appears as ASV + LSG. Turn this off in Settings ▸ General ▸ "Show every scripture in both languages". In the Bible tab, picking a French or English Bible pairs it with the other automatically.
+
+**The NIV and other licensed Bibles.** The New International Version is copyrighted by Biblica, so it can't be included either. If you already have it in OpenLP, choose **Bible ▸ Add a Bible ▸ OpenLP Bible (.sqlite)**; the file picker opens OpenLP's bibles folder (`%APPDATA%\openlp\data\bibles`). Leave "Use it for English verses everywhere" ticked and the NIV replaces the ASV as the English line, in the Bible tab and for verse detection. A Bible that OpenLP downloaded from Bible Gateway only holds the chapters that were opened in OpenLP; the import tells you how many verses it found. Passages already in a service keep their old text until you add them again.
 
 **About the Christian Standard Bible (CSB).** The CSB is copyrighted by Holman Bible Publishers, so it can't be included. If your church wants it, get a licensed file and add it with **Bible ▸ Add a Bible** (OpenLP, OSIS, Zefania, OpenSong, Beblia XML or CSV). Then pick it as the English Bible in Settings ▸ Listening. Check Holman's terms for projecting in services and streaming.
 
