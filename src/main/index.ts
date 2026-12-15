@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, screen, shell } from 'electron'
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { extname, join, resolve, sep } from 'node:path'
@@ -13,6 +13,8 @@ import { LiveController } from './live'
 import { DeepgramStream } from './speech/deepgram'
 import { LanServer } from './lan'
 import { ObsClient } from './obs'
+import { EsvClient } from './esv'
+import { ESV_INFO, isOnlineBible } from '@shared/online-bibles'
 import { obsAddress, obsSceneForLive } from '@shared/obs'
 import { bibleForLanguagePatch } from '@shared/verse-detect/pair'
 import { ImportError, parseBeblia, parseCsvBible, parseOpenLp, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type OpenLpRows, type ParsedBible } from './import/bibles'
@@ -107,6 +109,19 @@ app.whenReady().then(() => {
     const s = repos.settings.get()
     if (!s.detect.deepgramKeySet) repos.settings.set({ detect: { ...s.detect, deepgramKeySet: true } })
   }
+
+  // ESV: read from Crossway's ESV API with the church's own key, kept encrypted like the others.
+  const esvKeyFile = join(dataDir, 'esv-key.bin')
+  const readEsvKey = (): string | null => {
+    try {
+      if (!existsSync(esvKeyFile)) return null
+      const buf = readFileSync(esvKeyFile)
+      const k = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8')
+      return k.trim() || null
+    } catch { return null }
+  }
+  const esv = new EsvClient(readEsvKey)
+  if (!!readEsvKey() !== repos.settings.get().esvKeySet) repos.settings.set({ esvKeySet: !!readEsvKey() })
 
   const live = new LiveController(repos, (state) => broadcast('live:state', state))
 
@@ -231,7 +246,33 @@ app.whenReady().then(() => {
       if ('lan' in patch) void startLan()
       if ('obs' in patch) obs.close() // reconnect with the new address next time
     },
+    online: {
+      list: () => (readEsvKey() ? [ESV_INFO] : []),
+      passage: (_id, ref) => esv.passage(ref)
+    },
     extra: {
+      'esv.setKey'(key: string) {
+        const k = String(key ?? '').trim()
+        if (k) writeFileSync(esvKeyFile, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(k) : Buffer.from(k))
+        else if (existsSync(esvKeyFile)) rmSync(esvKeyFile)
+        esv.clear()
+        let s = repos.settings.set({ esvKeySet: !!k })
+        if (!k) {
+          // the ESV is gone: any setting that pointed at it goes back to an installed English Bible
+          const en = repos.bibles.list().find((b) => b.abbreviation === 'ASV') ?? repos.bibles.list().find((b) => b.language === 'en') ?? null
+          const swap = (id: string | null) => (isOnlineBible(id) ? en?.id ?? null : id)
+          s = repos.settings.set({ defaultBibleId: swap(s.defaultBibleId), secondBibleId: swap(s.secondBibleId), detect: { ...s.detect, bibleEn: swap(s.detect.bibleEn) } })
+        }
+        broadcast('settings:changed', s)
+        return s
+      },
+      async 'esv.test'() {
+        if (!readEsvKey()) throw new UserError('Paste the ESV key and press Save first.')
+        try {
+          const v = await esv.passage({ book: 43, chapter: 3, verseFrom: 16 })
+          return { ok: v.length > 0 }
+        } catch (e) { throw new UserError((e as Error).message) }
+      },
       'obs.setPassword'(password: string) {
         const pw = String(password ?? '').trim()
         writeFileSync(obsSecretFile, safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(pw) : Buffer.from(pw))

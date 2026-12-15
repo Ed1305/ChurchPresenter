@@ -85,6 +85,40 @@ function ObsSwitchSettings({ s, save }: { s: Settings; save: (patch: Partial<Set
   )
 }
 
+/** ESV from Crossway's free ESV API: the church pastes its own key here; it is kept encrypted. */
+function EsvSettings({ s }: { s: Settings }) {
+  const [key, setKey] = useState('')
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const setEsvKey = (k: string) => attempt(async () => {
+    await call('esv.setKey', k)
+    setKey('')
+    setStatus(null)
+    await useStore.getState().loadAll() // the ESV appears in (or leaves) the Bible lists
+  })
+  const test = async () => {
+    setBusy(true)
+    try {
+      await call('esv.test')
+      setStatus({ ok: true, text: 'The ESV service answered. Pick “ESV · English Standard Version (online)” in the Bible tab.' })
+    } catch (e) {
+      setStatus({ ok: false, text: (e as Error).message })
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="col" style={{ gap: 'var(--space-3)', marginTop: 'var(--space-4)' }}>
+      <div className="url-group-head">ESV (English Standard Version, read online)</div>
+      <label className="field"><span>ESV API key {s.esvKeySet ? '(saved)' : ''}</span>
+        <div className="row"><input className="input grow" type="password" value={key} placeholder={s.esvKeySet ? '••••••••' : 'From api.esv.org: My Applications'} onChange={(e) => setKey(e.target.value)} />
+          <button className="btn" disabled={!key.trim()} onClick={() => setEsvKey(key)}>Save</button>
+          <button className="btn" disabled={busy || !s.esvKeySet} onClick={test}>Test</button>
+          {s.esvKeySet && <button className="btn ghost" onClick={() => setEsvKey('')}>Remove</button>}</div></label>
+      {status && <div className={status.ok ? 'muted' : 'field-error'}>{status.text}</div>}
+      <p className="muted">Each passage is read from Crossway's ESV service when you show it, so it needs internet. Without internet the installed English Bible (ASV) is shown instead, and the app says so. Crossway's free key is for non-commercial church use: at most 500 verses at a time, and the ESV notice stays in the footer.</p>
+    </div>
+  )
+}
+
 /** S12 + S28 settings. Changes save immediately. */
 export function SettingsDialog({ onClose }: { onClose(): void }) {
   const { settings, themes, bibles, updateSettings, modal } = useStore()
@@ -151,6 +185,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           <label className="row"><input type="checkbox" checked={s.unblankOnGoLive} onChange={(e) => save({ unblankOnGoLive: e.target.checked })} /> Un-blank the screen when a new item goes live</label>
           <label className="row"><input type="checkbox" checked={s.dualLanguage} onChange={(e) => save({ dualLanguage: e.target.checked })} /> Show every scripture in both languages (French on top, English underneath)</label>
           <label className="row"><input type="checkbox" checked={s.showVerseNumbers} onChange={(e) => save({ showVerseNumbers: e.target.checked })} /> Show verse numbers on Bible slides</label>
+          <EsvSettings s={s} />
           <UsageReport />
           <label className="row"><input type="checkbox" checked={s.mediaAutoplay} onChange={(e) => save({ mediaAutoplay: e.target.checked })} /> Start audio and video as soon as they go live</label>
         </>

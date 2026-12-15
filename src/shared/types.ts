@@ -40,6 +40,8 @@ export interface VerseRange {
   label: string
   verses: VerseText[]
   second?: { bible: BibleInfo; verses: VerseText[] }
+  /** set when an online Bible could not be read and an installed one is shown instead */
+  notice?: string
 }
 export type BibleLayout = 'verse-per-slide' | 'verse-per-line' | 'continuous' | 'continuous-whole'
 
@@ -89,6 +91,9 @@ export interface ServiceItemPayload {
   mediaPath?: string
   bibleRef?: ScriptureRef
   bibleId?: string
+  secondBibleId?: string | null
+  /** text from an online Bible (ESV): not kept in the history, read again when shown again */
+  online?: boolean
   /** song backing track, played with the transport like a media item */
   backgroundAudio?: string
   /** audio/video: start playing from here (seconds) */
@@ -155,6 +160,8 @@ export interface Settings {
   /** bundled Bibles already installed once (so a Bible you remove is not put back) */
   bundledInstalled: string[]
   bibleDefaultsVersion: number
+  /** an ESV API key is saved (encrypted, outside the settings table) */
+  esvKeySet: boolean
   ccliLicence: string
   alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom'; scroll: boolean }
   mediaAutoplay: boolean

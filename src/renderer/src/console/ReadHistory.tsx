@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Eye, History, Play, Plus, RefreshCw, X } from 'lucide-react'
 import { dayHeading, localDay } from '@shared/verse-detect/approval'
-import type { ShownHistoryRow } from '@shared/types'
+import type { ShownHistoryRow, VerseRange } from '@shared/types'
+import { bibleItem } from '../items'
 import { call } from '../api'
 import { attempt, useStore } from '../store'
 import { sendItem, type Target } from './actions'
@@ -27,7 +28,14 @@ export function ReadHistory() {
   useEffect(() => { load() }, [load, liveId])
 
   // a fresh id, so it can be added to the service again without clashing with the first copy
-  const use = (r: ShownHistoryRow, target: Target) => attempt(() => sendItem({ ...r.item, id: crypto.randomUUID() }, target))
+  const use = (r: ShownHistoryRow, target: Target) => attempt(async () => {
+    const p = r.item.payload
+    // online passages (ESV) keep only their reference here: read the text again
+    if (!p.slides.length && p.bibleId && p.bibleRef) {
+      return sendItem(bibleItem(await call<VerseRange>('bibles.lookup', p.bibleId, p.bibleRef, p.secondBibleId ?? null), useStore.getState().settings!), target)
+    }
+    return sendItem({ ...r.item, id: crypto.randomUUID() }, target)
+  })
   const remove = (r: ShownHistoryRow) => attempt(async () => { await call('shown.remove', r.id); load() })
 
   if (!rows) return <div className="pane-body"><div className="empty"><span>Loading…</span></div></div>

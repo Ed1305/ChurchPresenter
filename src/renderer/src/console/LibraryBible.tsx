@@ -126,6 +126,7 @@ export function LibraryBible() {
               <button className="btn icon live" aria-label="Go live" title="Go live" onClick={() => sendBible(range, 'live')}><Play /></button>
               <button className="btn icon" aria-label="Add to service" title="Add to service" onClick={() => sendBible(range, 'add')}><Plus /></button>
             </div>
+            {range.notice && <div className="field-error" role="status" style={{ padding: 'var(--space-2) var(--space-3)' }}>{range.notice}</div>}
             <ul className="list">
               {range.verses.map((v) => (
                 <li key={v.verse} className="list-row" onDoubleClick={() => sendBible(range, 'live')}>

@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   themeDefaultsVersion: 0,
   bundledInstalled: [],
   bibleDefaultsVersion: 0,
+  esvKeySet: false,
   ccliLicence: '',
   lan: { enabled: true, port: 4316, pin: '' },
   obs: { themeId: null, transparent: true, switchOnLive: false, host: '127.0.0.1', port: 4455, scene: '', switchFor: 'bible', passwordSet: false },
@@ -438,9 +439,12 @@ export function createRepos(db: Db) {
     /** Records a Bible passage that went live. The same passage read again moves to the top. */
     log(item: ServiceItem, at: Date = new Date()): void {
       if (item.kind !== 'bible' || !item.payload.slides.length) return
+      // online text (ESV) is not kept: Crossway allows only a small cache. Keep the reference
+      // and read the passage again when it is shown again.
+      const kept: ServiceItem = item.payload.online ? { ...item, payload: { ...item.payload, slides: [] } } : item
       db.tx(() => {
         db.prepare('DELETE FROM shown_history WHERE title = ?').run(item.title)
-        db.prepare('INSERT INTO shown_history(id, title, item, shown_at) VALUES (?, ?, ?, ?)').run(uid(), item.title, JSON.stringify(item), at.toISOString())
+        db.prepare('INSERT INTO shown_history(id, title, item, shown_at) VALUES (?, ?, ?, ?)').run(uid(), item.title, JSON.stringify(kept), at.toISOString())
         // keep the newest SHOWN_HISTORY_MAX
         db.prepare('DELETE FROM shown_history WHERE id NOT IN (SELECT id FROM shown_history ORDER BY shown_at DESC, rowid DESC LIMIT ?)').run(SHOWN_HISTORY_MAX)
       })
