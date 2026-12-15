@@ -19,21 +19,27 @@ export const DEFAULT_THEME: ThemeData = {
 export const CLEAN_FONT = 'Source Sans 3'
 
 /** Big enough to read from the back of the hall; long verses still shrink to fit. */
-export const SCRIPTURE_TEXT_SIZE = 88
+export const SCRIPTURE_TEXT_SIZE = 96
 export const SCRIPTURE_FOOTER_SIZE = 34
+/** Bold, pure white on a dark plain-ish background, with a firm shadow: easy to read from far. */
+export const SCRIPTURE_TEXT_WEIGHT = 700
+export const SCRIPTURE_LINE_SPACING = 10
+export const SCRIPTURE_SHADOW_SIZE = 4
+export const SCRIPTURE_FOOTER_COLOR = '#e1e8f5'
+export const SCRIPTURE_BACKGROUND: ThemeData['background'] = { type: 'gradient', from: '#0b1a33', to: '#02040a', direction: 'vertical' }
 
 /** Clean, readable scripture: French on top, English underneath, in the bundled font. */
 export const SCRIPTURE_CLEAN_THEME: { name: string; data: ThemeData } = {
   name: 'Scripture (clean)',
   data: {
     ...DEFAULT_THEME,
-    background: { type: 'gradient', from: '#10203d', to: '#03070f', direction: 'vertical' },
+    background: SCRIPTURE_BACKGROUND,
     main: {
-      family: CLEAN_FONT, color: '#ffffff', size: SCRIPTURE_TEXT_SIZE, lineSpacing: 6, bold: false, weight: 600, italic: false,
+      family: CLEAN_FONT, color: '#ffffff', size: SCRIPTURE_TEXT_SIZE, lineSpacing: SCRIPTURE_LINE_SPACING, bold: true, weight: SCRIPTURE_TEXT_WEIGHT, italic: false,
       outline: { on: false, color: '#000000', size: 2 },
-      shadow: { on: true, color: '#000000', size: 3 }
+      shadow: { on: true, color: '#000000', size: SCRIPTURE_SHADOW_SIZE }
     },
-    footer: { family: CLEAN_FONT, color: '#c9d3e6', size: SCRIPTURE_FOOTER_SIZE, bold: false, italic: false },
+    footer: { family: CLEAN_FONT, color: SCRIPTURE_FOOTER_COLOR, size: SCRIPTURE_FOOTER_SIZE, bold: false, italic: false },
     alignH: 'center',
     alignV: 'middle'
   }

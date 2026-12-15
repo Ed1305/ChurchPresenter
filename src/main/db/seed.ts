@@ -3,7 +3,10 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { SCRIPTURE_CLEAN_THEME, SCRIPTURE_FOOTER_SIZE, SCRIPTURE_TEXT_SIZE } from '@shared/theme'
+import {
+  SCRIPTURE_BACKGROUND, SCRIPTURE_CLEAN_THEME, SCRIPTURE_FOOTER_COLOR, SCRIPTURE_FOOTER_SIZE, SCRIPTURE_LINE_SPACING,
+  SCRIPTURE_SHADOW_SIZE, SCRIPTURE_TEXT_SIZE, SCRIPTURE_TEXT_WEIGHT
+} from '@shared/theme'
 import type { SongInput } from '@shared/types'
 import type { BibleBundle, Repos } from './repos'
 
@@ -52,9 +55,9 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
   if (repos.songs.count() === 0) SONGS.forEach((s) => repos.songs.save(s))
 
   // install bundled Bibles that were never installed on this computer (Louis Segond and the
-  // Berean Standard Bible first, so they are the defaults)
+  // World English Bible first, so they are the defaults)
   if (existsSync(biblesDir)) {
-    const order = ['lsg', 'bsb', 'kjv', 'darby-fr']
+    const order = ['lsg', 'web', 'bsb', 'kjv', 'darby-fr']
     const files = readdirSync(biblesDir).filter((n) => n.endsWith('.json.gz'))
       .sort((a, b) => (order.indexOf(a.replace('.json.gz', '')) + 99) % 99 - (order.indexOf(b.replace('.json.gz', '')) + 99) % 99)
     const done = new Set(repos.settings.get().bundledInstalled)
@@ -91,6 +94,24 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
     })
   }
 
+  // defaults v3: the World English Bible for English (only where English was still the Berean
+  // Standard Bible that v2 picked; a Bible the operator chose themselves is kept)
+  const s3 = repos.settings.get()
+  if (s3.bibleDefaultsVersion < 3) {
+    const list = repos.bibles.list()
+    const web = list.find((b) => b.abbreviation === 'WEB' && b.language === 'en')
+    const bsb = list.find((b) => b.abbreviation === 'BSB')
+    if (web && bsb) {
+      const swap = (id: string | null): string | null => (id === bsb.id ? web.id : id)
+      repos.settings.set({
+        defaultBibleId: swap(s3.defaultBibleId),
+        secondBibleId: swap(s3.secondBibleId),
+        detect: { ...s3.detect, bibleEn: swap(s3.detect.bibleEn) }
+      })
+    }
+    repos.settings.set({ bibleDefaultsVersion: 3 })
+  }
+
   // theme defaults v1: a clean scripture theme in the bundled font, used for every Bible passage
   if (repos.settings.get().themeDefaultsVersion < 1) {
     const found = repos.themes.list().find((t) => t.name.toLowerCase() === SCRIPTURE_CLEAN_THEME.name.toLowerCase())
@@ -105,5 +126,34 @@ export function seed(repos: Repos, biblesDir: string, log: (m: string) => void =
       repos.themes.save({ id: t.id, name: t.name, data: { ...t.data, main: { ...t.data.main, size: SCRIPTURE_TEXT_SIZE }, footer: { ...t.data.footer, size: t.data.footer.size === 28 ? SCRIPTURE_FOOTER_SIZE : t.data.footer.size } } })
     }
     repos.settings.set({ themeDefaultsVersion: 2 })
+  }
+
+  // theme defaults v3: bold white text, more space between lines, a firmer shadow and a brighter
+  // reference line, so it reads from the back of the hall. Each value changes only if it is
+  // still the one the app set before; anything the operator changed is kept.
+  if (repos.settings.get().themeDefaultsVersion < 3) {
+    const t = repos.themes.list().find((x) => x.name.toLowerCase() === SCRIPTURE_CLEAN_THEME.name.toLowerCase())
+    if (t) {
+      const m = t.data.main
+      const bg = t.data.background
+      const oldBg = bg.type === 'gradient' && bg.from === '#10203d' && bg.to === '#03070f'
+      repos.themes.save({
+        id: t.id,
+        name: t.name,
+        data: {
+          ...t.data,
+          background: oldBg ? SCRIPTURE_BACKGROUND : bg,
+          main: {
+            ...m,
+            size: m.size === 88 ? SCRIPTURE_TEXT_SIZE : m.size,
+            ...(m.weight === 600 ? { weight: SCRIPTURE_TEXT_WEIGHT, bold: true } : {}),
+            lineSpacing: m.lineSpacing === 6 ? SCRIPTURE_LINE_SPACING : m.lineSpacing,
+            shadow: m.shadow.on && m.shadow.size === 3 ? { ...m.shadow, size: SCRIPTURE_SHADOW_SIZE } : m.shadow
+          },
+          footer: { ...t.data.footer, color: t.data.footer.color === '#c9d3e6' ? SCRIPTURE_FOOTER_COLOR : t.data.footer.color }
+        }
+      })
+    }
+    repos.settings.set({ themeDefaultsVersion: 3 })
   }
 }

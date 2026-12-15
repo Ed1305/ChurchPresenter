@@ -19,11 +19,12 @@ describe('repositories (with bundled Bibles)', () => {
     expect(r.themes.list().length).toBeGreaterThanOrEqual(4)
     expect(r.settings.get().globalThemeId).toBeTruthy()
     expect(r.songs.count()).toBe(4)
-    expect(r.bibles.list().map((b) => b.abbreviation).sort()).toEqual(['BSB', 'DBY', 'KJV', 'LSG'])
+    expect(r.bibles.list().map((b) => b.abbreviation).sort()).toEqual(['BSB', 'DBY', 'KJV', 'LSG', 'WEB'])
     const s = r.settings.get()
     const abbr = (id: string | null) => r.bibles.list().find((b) => b.id === id)?.abbreviation
-    // Louis Segond + Berean Standard Bible, shown together
-    expect([abbr(s.defaultBibleId), abbr(s.secondBibleId), abbr(s.detect.bibleFr), abbr(s.detect.bibleEn), s.dualLanguage]).toEqual(['LSG', 'BSB', 'LSG', 'BSB', true])
+    // Louis Segond + World English Bible, shown together
+    expect([abbr(s.defaultBibleId), abbr(s.secondBibleId), abbr(s.detect.bibleFr), abbr(s.detect.bibleEn), s.dualLanguage]).toEqual(['LSG', 'WEB', 'LSG', 'WEB', true])
+    expect(r.bibles.list().find((b) => b.abbreviation === 'WEB')?.copyright).toBe('Public domain')
   })
 
   it('looks up John 3:16 in English and French', () => {
@@ -130,7 +131,7 @@ describe('repositories (with bundled Bibles)', () => {
 
   it('uses the clean scripture theme in the bundled font for Bible passages', () => {
     const s = r.settings.get()
-    expect(s.themeDefaultsVersion).toBe(2)
+    expect(s.themeDefaultsVersion).toBe(3)
     const t = r.themes.get(s.scriptureThemeId!)
     expect(t?.name).toBe('Scripture (clean)')
     expect(t?.data.main.family).toBe('Source Sans 3')
@@ -148,18 +149,55 @@ describe('repositories (with bundled Bibles)', () => {
 
   it('makes the scripture text bigger on a PC that already had the clean theme, unless it was changed', () => {
     const t = r.themes.get(r.settings.get().scriptureThemeId!)!
-    expect(t.data.main.size).toBe(88)
+    expect(t.data.main.size).toBe(96)
     // a PC that got v1 (size 64) before this update
     r.themes.save({ id: t.id, name: t.name, data: { ...t.data, main: { ...t.data.main, size: 64 }, footer: { ...t.data.footer, size: 28 } } })
     r.settings.set({ themeDefaultsVersion: 1 })
     seed(r, join(__dirname, '../../../resources/bibles'), () => {})
-    expect(r.themes.get(t.id)!.data.main.size).toBe(88)
+    expect(r.themes.get(t.id)!.data.main.size).toBe(96)
     expect(r.themes.get(t.id)!.data.footer.size).toBe(34)
     // a size the operator picked themselves is kept
     r.themes.save({ id: t.id, name: t.name, data: { ...t.data, main: { ...t.data.main, size: 70 } } })
     r.settings.set({ themeDefaultsVersion: 1 })
     seed(r, join(__dirname, '../../../resources/bibles'), () => {})
     expect(r.themes.get(t.id)!.data.main.size).toBe(70)
+  })
+
+  it('makes the v2 scripture theme bold and easier to read from far, keeping what was changed', () => {
+    const t = r.themes.get(r.settings.get().scriptureThemeId!)!
+    expect(t.data.main.weight).toBe(700)
+    // the theme as v2 left it on a PC
+    const v2 = {
+      ...t.data,
+      background: { type: 'gradient' as const, from: '#10203d', to: '#03070f', direction: 'vertical' as const },
+      main: { ...t.data.main, size: 88, weight: 600, bold: false, lineSpacing: 6, shadow: { on: true, color: '#000000', size: 3 } },
+      footer: { ...t.data.footer, color: '#c9d3e6' }
+    }
+    r.themes.save({ id: t.id, name: t.name, data: v2 })
+    r.settings.set({ themeDefaultsVersion: 2 })
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    const up = r.themes.get(t.id)!.data
+    expect([up.main.size, up.main.weight, up.main.lineSpacing, up.main.shadow.size, up.footer.color]).toEqual([96, 700, 10, 4, '#e1e8f5'])
+    expect(up.background).toMatchObject({ from: '#0b1a33' })
+    // a colour the operator picked is kept
+    r.themes.save({ id: t.id, name: t.name, data: { ...v2, main: { ...v2.main, color: '#ffeeaa' }, footer: { ...v2.footer, color: '#ff0000' } } })
+    r.settings.set({ themeDefaultsVersion: 2 })
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    expect(r.themes.get(t.id)!.data.footer.color).toBe('#ff0000')
+    expect(r.themes.get(t.id)!.data.main.color).toBe('#ffeeaa')
+    expect(r.themes.get(t.id)!.data.main.weight).toBe(700)
+  })
+
+  it('switches English to the World English Bible only where it was still the Berean Standard Bible', () => {
+    const list = r.bibles.list()
+    const id = (a: string) => list.find((b) => b.abbreviation === a)!.id
+    const s = r.settings.get()
+    r.settings.set({ bibleDefaultsVersion: 2, secondBibleId: id('BSB'), detect: { ...s.detect, bibleEn: id('KJV') } })
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    const after = r.settings.get()
+    expect(after.secondBibleId).toBe(id('WEB'))
+    expect(after.detect.bibleEn).toBe(id('KJV'))
+    expect(after.bibleDefaultsVersion).toBe(3)
   })
 
 })
