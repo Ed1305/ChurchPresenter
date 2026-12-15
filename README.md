@@ -14,11 +14,13 @@ npm install          # also rebuilds the SQLite module for Electron
 npm run dev          # opens the app
 ```
 
-Build a Windows installer (`dist\ChurchPresenter Setup x.y.z.exe`):
+Build the app and update the copy installed on this PC in one go:
 
 ```powershell
 npm run dist
 ```
+
+This builds `dist\ChurchPresenter Setup x.y.z.exe` and then runs it silently over the installed app, in the same folder. If ChurchPresenter is open it is closed first and opened again afterwards. Songs, services and settings in `%APPDATA%\ChurchPresenter` stay as they are, and the database is copied to `churchpresenter.before-update.db` beside it first, just in case. The first time, it installs the app. To only build the installer without installing it, run `npm run dist:only`.
 
 If `npm install` cannot rebuild `better-sqlite3`, the app still starts: it falls back to Node's built-in SQLite.
 

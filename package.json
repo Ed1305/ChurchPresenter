@@ -13,7 +13,8 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "dist": "npm run build && electron-builder --win",
+    "dist": "npm run build && electron-builder --win && node scripts/install-built.mjs",
+    "dist:only": "npm run build && electron-builder --win",
     "postinstall": "electron-builder install-app-deps",
     "prepare-bibles": "node scripts/prepare-bibles.mjs"
   },
