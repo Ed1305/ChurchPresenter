@@ -3,6 +3,7 @@
 import { formatRef, parseTypedReference, type ScriptureRef } from '@shared/verse-detect/parse'
 import { isOnlineBible } from '@shared/online-bibles'
 import { frenchFirst, bibleForLanguagePatch } from '@shared/verse-detect/pair'
+import { lanPortClash, obsPortOf, OBS_DEFAULT_PORT, safeLanPort } from '@shared/obs'
 import type { BibleInfo, BlankMode, Detection, Service, ServiceItem, Settings, SongSearchField, ThemeData, VerseRange, VerseText } from '@shared/types'
 import type { Repos } from './db/repos'
 import { UserError } from './db/repos'
@@ -85,6 +86,20 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
 
     'settings.get': () => repos.settings.get(),
     'settings.set': (patch: Partial<Settings>) => {
+      // the app's own server and the OBS link must not share a port, or the app talks to itself
+      if (patch.lan || patch.obs) {
+        const cur = repos.settings.get()
+        const lan = { ...cur.lan, ...patch.lan }
+        const obs = { ...cur.obs, ...patch.obs }
+        if (lanPortClash(lan.port, obs)) {
+          if (patch.lan && lan.port !== cur.lan.port) {
+            throw new UserError(`Port ${lan.port} is the one OBS uses. Pick another port for ChurchPresenter, such as ${safeLanPort(lan.port, obs)}.`)
+          }
+          if (patch.obs) {
+            throw new UserError(`Port ${obsPortOf(obs.host, obs.port)} is ChurchPresenter's own port (phone remote and OBS browser source), so OBS can't use it. OBS normally uses ${OBS_DEFAULT_PORT}.`)
+          }
+        }
+      }
       const s = repos.settings.set(patch)
       if ('themeLevel' in patch || 'globalThemeId' in patch) live.refreshThemes()
       hooks.broadcast('settings:changed', s)

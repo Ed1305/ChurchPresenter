@@ -80,7 +80,7 @@ function ObsSwitchSettings({ s, save }: { s: Settings; save: (patch: Partial<Set
         </div>
       </div>
       {status && <div className={status.ok ? 'muted' : 'field-error'}>{status.text}</div>}
-      <p className="muted">In OBS: Tools ▸ WebSocket Server Settings ▸ tick “Enable WebSocket server”, then “Show Connect Info” for the port and password. OBS uses its current transition (Fade, Cut…). In Studio Mode the scene goes to Preview and then the transition runs.</p>
+      <p className="muted">In OBS: Tools ▸ WebSocket Server Settings ▸ tick “Enable WebSocket server”, then “Show Connect Info” for the port and password. OBS uses its current transition (Fade, Cut…). In Studio Mode the scene goes to Preview and then the transition runs. If OBS runs on this PC, the address is 127.0.0.1. ChurchPresenter's own server uses port {s.lan.port}, so OBS keeps its own port (normally 4455).</p>
     </div>
   )
 }

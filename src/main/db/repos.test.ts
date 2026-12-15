@@ -232,4 +232,9 @@ describe('repositories (with bundled Bibles)', () => {
     expect([row.item.payload.bibleRef, row.item.payload.secondBibleId]).toEqual([ref, 'online:esv'])
   })
 
+  it('moves the app’s own server off OBS’s port 4455 at start-up', () => {
+    r.settings.set({ lan: { ...r.settings.get().lan, port: 4455 } })
+    seed(r, join(__dirname, '../../../resources/bibles'), () => {})
+    expect(r.settings.get().lan.port).toBe(4316)
+  })
 })

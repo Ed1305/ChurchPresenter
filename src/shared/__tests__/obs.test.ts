@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { obsAddress, obsSceneForLive } from '../obs'
+import { lanPortClash, obsAddress, obsSceneForLive, safeLanPort } from '../obs'
 import { bibleForLanguagePatch } from '../verse-detect/pair'
 
 const on = { switchOnLive: true, scene: 'Scripture', switchFor: 'bible' as const }
@@ -47,5 +47,20 @@ describe('use a new Bible for its language', () => {
   })
   it('ignores a Bible in another language', () => {
     expect(bibleForLanguagePatch(s, bibles, { id: 'x', language: 'other' })).toEqual({})
+  })
+})
+
+describe('ChurchPresenter and OBS never share a port', () => {
+  const obs = { host: '127.0.0.1', port: 4455 }
+  it('keeps OBS’s port free for OBS', () => {
+    expect(lanPortClash(4455, obs)).toBe(true)
+    expect(lanPortClash(4316, obs)).toBe(false)
+    expect(lanPortClash(4456, { host: '192.168.89.112', port: 4456 })).toBe(true)
+    expect(lanPortClash(4456, { host: '192.168.89.112:4456', port: 4455 })).toBe(true)
+  })
+  it('moves the app off a clashing port, normally to 4316', () => {
+    expect(safeLanPort(4455, obs)).toBe(4316)
+    expect(safeLanPort(4316, { host: '127.0.0.1', port: 4316 })).toBe(4317)
+    expect(safeLanPort(5000, obs)).toBe(5000)
   })
 })
