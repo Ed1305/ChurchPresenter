@@ -23,7 +23,7 @@ export interface AppHooks {
   /** extra handlers that need Electron (dialogs, files, network) */
   extra: Record<string, (...args: any[]) => unknown>
   /** Bibles read online one passage at a time (ESV with the church's own key) */
-  online?: { list(): BibleInfo[]; passage(id: string, ref: ScriptureRef): Promise<VerseText[]> }
+  online?: { list(): BibleInfo[]; passage(id: string, ref: ScriptureRef): Promise<{ verses: VerseText[]; copyright?: string }> }
 }
 
 const REF_EXAMPLES = ['John 3:16', 'Jn 3:16-18', '1 Cor 13:4-7', 'Ps 23', 'Jean 3.16', 'Romains 8:28']
@@ -39,18 +39,19 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
   // ---- online Bibles (ESV): listed next to the installed ones, read when a passage is shown ----
   const onlineList = (): BibleInfo[] => hooks.online?.list() ?? []
   const allBibles = (): BibleInfo[] => [...repos.bibles.list(), ...onlineList()]
-  /** An installed English Bible that stands in for an online one: for chapter and verse counts,
-   *  word search, and the text itself when there is no internet. */
-  const standIn = (): BibleInfo => {
+  /** An installed Bible of the same language that stands in for an online one: for chapter and
+   *  verse counts, word search, and the text itself when there is no internet. */
+  const standIn = (onlineId?: string | null): BibleInfo => {
     const installed = repos.bibles.list()
     const s = repos.settings.get()
-    const en = (id: string | null | undefined) => installed.find((b) => b.id === id && b.language === 'en')
-    const b = en(s.detect.bibleEn) ?? en(s.defaultBibleId) ?? en(s.secondBibleId)
-      ?? installed.find((x) => x.abbreviation === 'ASV') ?? installed.find((x) => x.language === 'en') ?? installed[0]
-    if (!b) throw new UserError('Install a Bible as well: the ESV needs one to fall back on when there is no internet.')
+    const lang = onlineList().find((b) => b.id === onlineId)?.language === 'fr' ? 'fr' : 'en'
+    const of = (id: string | null | undefined) => installed.find((b) => b.id === id && b.language === lang)
+    const b = (lang === 'fr' ? of(s.detect.bibleFr) : of(s.detect.bibleEn)) ?? of(s.defaultBibleId) ?? of(s.secondBibleId)
+      ?? installed.find((x) => x.abbreviation === (lang === 'fr' ? 'LSG' : 'ASV')) ?? installed.find((x) => x.language === lang) ?? installed[0]
+    if (!b) throw new UserError('Install a Bible as well: an online Bible needs one to fall back on when there is no internet.')
     return b
   }
-  const local = (id: string): string => (isOnlineBible(id) ? standIn().id : id)
+  const local = (id: string): string => (isOnlineBible(id) ? standIn(id).id : id)
   const lookupWithOnline = async (top: string, ref: ScriptureRef, under: string | null): Promise<VerseRange> => {
     const lTop = local(top)
     const lUnder = under ? local(under) : null
@@ -58,26 +59,28 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
     const range = repos.bibles.lookup(lTop, ref, lUnder && lUnder !== lTop ? lUnder : null)
     const installedTop = { bible: range.bible, verses: range.verses }
     const info = (id: string) => onlineList().find((b) => b.id === id)
-    const failed: string[] = []
+    const failed: { id: string; text: string }[] = []
     if (isOnlineBible(top)) {
       try {
         const b = info(top)
-        if (!b) throw new Error('No ESV key is saved any more.')
-        range.verses = await hooks.online!.passage(top, range.ref)
-        range.bible = b
+        if (!b) throw new Error('That online Bible is not set up any more.')
+        const p = await hooks.online!.passage(top, range.ref)
+        range.verses = p.verses
+        range.bible = p.copyright ? { ...b, copyright: p.copyright } : b
         range.label = formatRef(range.ref, b.language)
         // underneath shows the same installed Bible that stood in for it: put it back as the second line
         if (under && !isOnlineBible(under) && lUnder === lTop) range.second = installedTop
-      } catch (e) { failed.push((e as Error).message) }
+      } catch (e) { failed.push({ id: top, text: (e as Error).message }) }
     }
     if (under && isOnlineBible(under)) {
       try {
         const b = info(under)
-        if (!b) throw new Error('No ESV key is saved any more.')
-        range.second = { bible: b, verses: await hooks.online!.passage(under, range.ref) }
-      } catch (e) { failed.push((e as Error).message) }
+        if (!b) throw new Error('That online Bible is not set up any more.')
+        const p = await hooks.online!.passage(under, range.ref)
+        range.second = { bible: p.copyright ? { ...b, copyright: p.copyright } : b, verses: p.verses }
+      } catch (e) { failed.push({ id: under!, text: (e as Error).message }) }
     }
-    if (failed.length) range.notice = `${failed[0]} Showing ${standIn().abbreviation} instead.`
+    if (failed.length) range.notice = `${failed[0].text} Showing ${standIn(failed[0].id).abbreviation} instead.`
     return range
   }
 
@@ -155,11 +158,11 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
       return s
     },
     'bibles.delete': (id: string) => {
-      if (isOnlineBible(id)) throw new UserError('The ESV is read online. To take it away, remove its key in Settings ▸ General.')
+      if (isOnlineBible(id)) throw new UserError('This Bible is read online. To take it away, remove it (or its key) in Settings ▸ General.')
       return repos.bibles.delete(id)
     },
     'bibles.update': (id: string, meta: Parameters<Repos['bibles']['update']>[1]) => {
-      if (isOnlineBible(id)) throw new UserError('The ESV is read online, so its name and notice can’t be changed.')
+      if (isOnlineBible(id)) throw new UserError('This Bible is read online, so its name and notice can’t be changed.')
       return repos.bibles.update(id, meta)
     },
     'usage.report': (from: string, to: string) => repos.usage.report(from, to),

@@ -85,7 +85,7 @@ describe('ESV in the Bible lookup', () => {
   seed(repos, join(__dirname, '../../resources/bibles'), () => {})
   const hooks = {
     broadcast() {}, extra: {},
-    online: { list: () => [ESV_INFO], passage: (_id: string, ref: any) => passage(ref) }
+    online: { list: () => [ESV_INFO], passage: async (_id: string, ref: any) => ({ verses: await passage(ref) }) }
   } as unknown as AppHooks
   const { call } = createApi(repos, {} as any, hooks)
   const lookup = async (...a: unknown[]) => {

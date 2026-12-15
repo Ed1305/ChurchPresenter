@@ -162,6 +162,8 @@ export interface Settings {
   bibleDefaultsVersion: number
   /** an ESV API key is saved (encrypted, outside the settings table) */
   esvKeySet: boolean
+  /** API.Bible: a key is saved (encrypted, outside the settings table) and the Bibles added from it */
+  apiBible: { keySet: boolean; chosen: { bibleId: string; name: string; abbreviation: string; language: 'en' | 'fr' | 'other' }[] }
   ccliLicence: string
   alert: { color: string; background: string; size: number; seconds: number; position: 'top' | 'bottom'; scroll: boolean }
   mediaAutoplay: boolean

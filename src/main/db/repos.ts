@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bundledInstalled: [],
   bibleDefaultsVersion: 0,
   esvKeySet: false,
+  apiBible: { keySet: false, chosen: [] },
   ccliLicence: '',
   lan: { enabled: true, port: 4316, pin: '' },
   obs: { themeId: null, transparent: true, switchOnLive: false, host: '127.0.0.1', port: 4455, scene: '', switchFor: 'bible', passwordSet: false },

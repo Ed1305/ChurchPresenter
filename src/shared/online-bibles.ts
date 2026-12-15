@@ -16,3 +16,13 @@ export const ESV_INFO: BibleInfo = {
   language: 'en',
   copyright: 'ESV® Bible © 2001 by Crossway. Used by permission. All rights reserved. esv.org'
 }
+
+/** API.Bible: one entry per Bible the operator added from their own key's list */
+export const API_BIBLE_PREFIX = 'online:apibible:'
+export interface ApiBibleChoice { bibleId: string; name: string; abbreviation: string; language: 'en' | 'fr' | 'other' }
+export const apiBibleAppId = (bibleId: string): string => `${API_BIBLE_PREFIX}${bibleId}`
+export const apiBibleIdOf = (appId: string): string | null => (appId.startsWith(API_BIBLE_PREFIX) ? appId.slice(API_BIBLE_PREFIX.length) : null)
+
+export function apiBibleInfo(c: ApiBibleChoice): BibleInfo {
+  return { id: apiBibleAppId(c.bibleId), name: `${c.name} (online)`, abbreviation: c.abbreviation, language: c.language, copyright: '' }
+}

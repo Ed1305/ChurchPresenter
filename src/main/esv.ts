@@ -6,12 +6,13 @@
 import { bookName } from '@shared/books'
 import type { ScriptureRef } from '@shared/verse-detect/parse'
 import type { VerseText } from '@shared/types'
+import { ONLINE_CACHE_MAX_VERSES, PassageCache } from './passage-cache'
 
 export const ESV_ENDPOINT = 'https://api.esv.org/v3/passage/text/'
-export const ESV_CACHE_MAX_VERSES = 500
+export const ESV_CACHE_MAX_VERSES = ONLINE_CACHE_MAX_VERSES
 const TIMEOUT_MS = 6000
 
-type FetchFn = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
+export type FetchFn = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
 
 /** "John 3:16-18", "Psalms 23" (whole chapter) */
 export function esvQuery(ref: ScriptureRef): string {
@@ -48,7 +49,11 @@ export function parseEsvPassage(json: any, ref: ScriptureRef): VerseText[] {
   const chapter = Math.floor(first / 1000) % 1000
   // the service understood a different passage (e.g. a book it names differently): don't show it
   if (book !== ref.book || chapter !== ref.chapter) return []
-  const text = (Array.isArray(json?.passages) ? json.passages : []).join(' ')
+  return splitNumberedVerses((Array.isArray(json?.passages) ? json.passages : []).join(' '), ref)
+}
+
+/** "[16] text [17] text" (also "[3:16]") into verses of the asked chapter. */
+export function splitNumberedVerses(text: string, ref: ScriptureRef): VerseText[] {
   const out: VerseText[] = []
   const re = /\[(?:(\d+):)?(\d+)\]/g
   const marks: { verse: number; start: number; end: number }[] = []
@@ -64,16 +69,15 @@ export function parseEsvPassage(json: any, ref: ScriptureRef): VerseText[] {
 }
 
 export class EsvClient {
-  private cache = new Map<string, VerseText[]>()
-  private cachedVerses = 0
+  private cache = new PassageCache<{ verses: VerseText[] }>()
   private lastKey: string | null = null
 
   constructor(private getKey: () => string | null, private fetchFn: FetchFn = fetch as unknown as FetchFn) {}
 
   /** forget every cached verse (key changed, or asked to) */
-  clear(): void { this.cache.clear(); this.cachedVerses = 0 }
+  clear(): void { this.cache.clear() }
 
-  get cacheSize(): number { return this.cachedVerses }
+  get cacheSize(): number { return this.cache.size }
 
   async passage(ref: ScriptureRef): Promise<VerseText[]> {
     const key = this.getKey()
@@ -81,7 +85,7 @@ export class EsvClient {
     if (key !== this.lastKey) { this.clear(); this.lastKey = key }
     const q = esvQuery(ref)
     const hit = this.cache.get(q)
-    if (hit) { this.cache.delete(q); this.cache.set(q, hit); return hit } // most recently used last
+    if (hit) return hit.verses
 
     const ctl = new AbortController()
     const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS)
@@ -96,19 +100,7 @@ export class EsvClient {
     if (!res.ok) throw new Error(`The ESV service answered with an error (${res.status}).`)
     const verses = parseEsvPassage(await res.json(), ref)
     if (!verses.length) throw new Error(`${q} was not found in the ESV.`)
-    this.remember(q, verses)
+    this.cache.set(q, { verses })
     return verses
-  }
-
-  private remember(q: string, verses: VerseText[]): void {
-    if (verses.length > ESV_CACHE_MAX_VERSES) return
-    this.cache.set(q, verses)
-    this.cachedVerses += verses.length
-    // drop the oldest passages until the cache is back within Crossway's 500-verse limit
-    for (const [k, v] of this.cache) {
-      if (this.cachedVerses <= ESV_CACHE_MAX_VERSES) break
-      this.cache.delete(k)
-      this.cachedVerses -= v.length
-    }
   }
 }

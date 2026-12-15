@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Settings } from '@shared/types'
+import type { ApiBibleChoice } from '@shared/online-bibles'
 import { call } from '../api'
 import { Modal } from '../components/Modal'
 import { attempt, useStore } from '../store'
@@ -119,6 +120,67 @@ function EsvSettings({ s }: { s: Settings }) {
   )
 }
 
+const LANG_LABEL: Record<ApiBibleChoice['language'], string> = { en: 'English', fr: 'French', other: 'Other languages' }
+
+function ApiBibleSettings({ s }: { s: Settings }) {
+  const [key, setKey] = useState('')
+  const [list, setList] = useState<ApiBibleChoice[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const chosen = new Set(s.apiBible.chosen.map((c) => c.bibleId))
+  const setApiKey = (k: string) => attempt(async () => {
+    await call('apibible.setKey', k)
+    setKey('')
+    setList(null)
+    setError(null)
+    await useStore.getState().loadAll()
+  })
+  const load = async () => {
+    setBusy(true)
+    setError(null)
+    try { setList(await call<ApiBibleChoice[]>('apibible.list')) } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  const toggle = (b: ApiBibleChoice, on: boolean) => attempt(async () => {
+    const next = on ? [...s.apiBible.chosen.filter((c) => c.bibleId !== b.bibleId), b] : s.apiBible.chosen.filter((c) => c.bibleId !== b.bibleId)
+    await call('apibible.setChosen', next)
+    await useStore.getState().loadAll() // the Bible lists gain or lose it
+  })
+  // the ones already added stay visible even before the list is loaded again
+  const shown = list ?? s.apiBible.chosen
+  return (
+    <div className="col" style={{ gap: 'var(--space-3)', marginTop: 'var(--space-4)' }}>
+      <div className="url-group-head">API.Bible (more Bibles, read online)</div>
+      <label className="field"><span>API.Bible key {s.apiBible.keySet ? '(saved)' : ''}</span>
+        <div className="row"><input className="input grow" type="password" value={key} placeholder={s.apiBible.keySet ? '••••••••' : 'From api.bible: your app\'s API key'} onChange={(e) => setKey(e.target.value)} />
+          <button className="btn" disabled={!key.trim()} onClick={() => setApiKey(key)}>Save</button>
+          <button className="btn" disabled={busy || !s.apiBible.keySet} onClick={load}>{busy ? 'Loading…' : 'Load my Bibles'}</button>
+          {s.apiBible.keySet && <button className="btn ghost" onClick={() => setApiKey('')}>Remove</button>}</div></label>
+      {error && <div className="field-error">{error}</div>}
+      {s.apiBible.keySet && shown.length > 0 && (
+        <div className="col" style={{ gap: 'var(--space-2)', maxHeight: 240, overflowY: 'auto' }}>
+          {(['en', 'fr', 'other'] as const).map((lang) => {
+            const group = shown.filter((b) => b.language === lang)
+            if (!group.length) return null
+            return (
+              <div key={lang} className="col" style={{ gap: 'var(--space-1)' }}>
+                <div className="muted">{LANG_LABEL[lang]}</div>
+                {group.map((b) => (
+                  <label key={b.bibleId} className="row" style={{ gap: 'var(--space-2)' }}>
+                    <input type="checkbox" checked={chosen.has(b.bibleId)} onChange={(e) => toggle(b, e.target.checked)} />
+                    <span>{b.abbreviation} · {b.name}</span>
+                  </label>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {list && list.length === 0 && <div className="muted">This key can't read any Bibles yet.</div>}
+      <p className="muted">Tick the Bibles you want. They then appear in the Bible tab's two version boxes, and under Listening as the Bible for English or French speech. The list shows only what your API.Bible account may use: the NIV appears there only once Biblica has approved your account. Passages are read when you show them, so they need internet. Without internet the installed Bible of the same language (ASV or LSG) is shown instead, and the app says so.</p>
+    </div>
+  )
+}
+
 /** S12 + S28 settings. Changes save immediately. */
 export function SettingsDialog({ onClose }: { onClose(): void }) {
   const { settings, themes, bibles, updateSettings, modal } = useStore()
@@ -186,6 +248,7 @@ export function SettingsDialog({ onClose }: { onClose(): void }) {
           <label className="row"><input type="checkbox" checked={s.dualLanguage} onChange={(e) => save({ dualLanguage: e.target.checked })} /> Show every scripture in both languages (French on top, English underneath)</label>
           <label className="row"><input type="checkbox" checked={s.showVerseNumbers} onChange={(e) => save({ showVerseNumbers: e.target.checked })} /> Show verse numbers on Bible slides</label>
           <EsvSettings s={s} />
+          <ApiBibleSettings s={s} />
           <UsageReport />
           <label className="row"><input type="checkbox" checked={s.mediaAutoplay} onChange={(e) => save({ mediaAutoplay: e.target.checked })} /> Start audio and video as soon as they go live</label>
         </>
