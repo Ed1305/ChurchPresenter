@@ -220,7 +220,8 @@ export function createApi(repos: Repos, live: LiveController, hooks: AppHooks) {
   const all = { ...api, ...hooks.extra } as Record<string, (...a: unknown[]) => unknown>
 
   async function call(method: string, args: unknown[]): Promise<{ ok: true; data: unknown } | { ok: false; error: string; examples?: string[] }> {
-    const fn = all[method]
+    // own actions only: names such as "constructor" or "toString" are never called
+    const fn = typeof method === 'string' && Object.hasOwn(all, method) ? all[method] : undefined
     if (!fn) return { ok: false, error: `Unknown action: ${method}` }
     try {
       return { ok: true, data: await fn(...(Array.isArray(args) ? args : [])) }

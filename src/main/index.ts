@@ -21,6 +21,7 @@ import { bibleForLanguagePatch } from '@shared/verse-detect/pair'
 import { ImportError, parseBeblia, parseCsvBible, parseOpenLp, parseOpenSong, parseOsis, parseZefania, sniffFormat, type BibleFormat, type OpenLpRows, type ParsedBible } from './import/bibles'
 import { UserError, type BibleBundle } from './db/repos'
 import { parseSongFile } from './import/songs'
+import { AUDIO_EXTS, checkFile, checkSize, extOf, MAX_BYTES, mediaLimit, PICTURE_EXTS, VIDEO_EXTS } from './files'
 import type { Service } from '@shared/types'
 
 const isDev = !app.isPackaged
@@ -47,6 +48,32 @@ const APP_TYPES: Record<string, string> = {
 
 // lets the offline speech model use several CPU threads (WebAssembly needs SharedArrayBuffer)
 app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer')
+
+/** True for the app's own pages: app://local/ in the installed app, the Vite dev server in development. */
+function isAppUrl(url: string | undefined): boolean {
+  if (!url) return false
+  try {
+    const u = new URL(url)
+    if (u.protocol === 'app:' && u.host === 'local') return true
+    const dev = isDev ? process.env.ELECTRON_RENDERER_URL : undefined
+    return !!dev && u.origin === new URL(dev).origin
+  } catch {
+    return false
+  }
+}
+/** Web links open in the normal browser; nothing else (files, programs, other schemes) is opened. */
+function openOutside(url: string) {
+  try {
+    if (['https:', 'http:', 'mailto:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+  } catch { /* not a URL */ }
+}
+// Every window (console, output, stage, print) stays on the app's own pages: no navigating to a
+// website, no pop-up windows and no <webview>, so outside content never runs next to the app's API.
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('will-navigate', (e, url) => { if (!isAppUrl(url)) e.preventDefault() })
+  wc.on('will-attach-webview', (e) => e.preventDefault())
+  wc.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' } })
+})
 
 if (!app.requestSingleInstanceLock()) app.quit()
 app.on('second-instance', () => {
@@ -215,6 +242,7 @@ app.whenReady().then(() => {
     const hit = parsed.get(key)
     if (hit) return hit
     if (!paths.length) throw new UserError('Pick a file first.')
+    for (const p of paths) checkFile(p, { maxBytes: MAX_BYTES.bible })
     let r: ParsedBible
     try {
       const text = (p: string) => readFileSync(p, 'utf8')
@@ -360,6 +388,7 @@ app.whenReady().then(() => {
           filters: kind === 'video' ? [{ name: 'Video', extensions: ['mp4', 'webm', 'mov', 'm4v'] }] : [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
         })
         if (r.canceled || !r.filePaths[0]) return null
+        checkFile(r.filePaths[0], kind === 'video' ? { exts: ['mp4', 'webm', 'mov', 'm4v'], maxBytes: MAX_BYTES.video } : { exts: PICTURE_EXTS, maxBytes: MAX_BYTES.picture })
         const dest = join(mediaDir, `${crypto.randomUUID()}${extname(r.filePaths[0]).toLowerCase()}`)
         copyFileSync(r.filePaths[0], dest)
         return dest
@@ -368,8 +397,8 @@ app.whenReady().then(() => {
       'media.delete': (ids: string[]) => repos.media.delete(ids),
       'media.setGroup': (ids: string[], group: string) => repos.media.setGroup(ids, group),
       async 'media.import'(kind: 'image' | 'av', group: string) {
-        const AUDIO = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus']
-        const VIDEO = ['mp4', 'webm', 'm4v', 'mov', 'mkv']
+        const AUDIO = AUDIO_EXTS
+        const VIDEO = VIDEO_EXTS
         const r = await dialog.showOpenDialog(consoleWin!, {
           title: kind === 'image' ? 'Add pictures' : 'Add audio or video', properties: ['openFile', 'multiSelections'],
           filters: kind === 'image'
@@ -377,6 +406,8 @@ app.whenReady().then(() => {
             : [{ name: 'Audio and video', extensions: [...VIDEO, ...AUDIO] }]
         })
         if (r.canceled) return 0
+        // every file is checked first, so one wrong file adds nothing rather than half the list
+        for (const f of r.filePaths) checkFile(f, { exts: kind === 'image' ? PICTURE_EXTS : [...VIDEO, ...AUDIO], maxBytes: mediaLimit(f) ?? 0 })
         repos.media.add(r.filePaths.map((f) => {
           const ext = extname(f).toLowerCase()
           const dest = join(mediaDir, `${crypto.randomUUID()}${ext}`)
@@ -396,6 +427,7 @@ app.whenReady().then(() => {
         for (const f of r.filePaths) {
           const name = basename(f)
           try {
+            checkFile(f, { maxBytes: MAX_BYTES.song })
             const buf = readFileSync(f)
             // SongSelect sometimes saves UTF-16
             const raw = buf[0] === 0xff && buf[1] === 0xfe ? buf.toString('utf16le') : buf.toString('utf8').replace(/^\uFEFF/, '')
@@ -426,12 +458,18 @@ app.whenReady().then(() => {
       async 'services.importFile'() {
         const r = await dialog.showOpenDialog(consoleWin!, { title: 'Open a service file', properties: ['openFile'], filters: [{ name: 'ChurchPresenter service', extensions: ['cpservice'] }] })
         if (r.canceled || !r.filePaths[0]) return null
+        checkFile(r.filePaths[0], { maxBytes: MAX_BYTES.bundle })
         let data: { format?: string; service?: Service; files?: Record<string, string> }
         try { data = JSON.parse(readFileSync(r.filePaths[0], 'utf8')) } catch { throw new UserError('That file is not a ChurchPresenter service.') }
         if (data.format !== 'churchpresenter-service' || !data.service) throw new UserError('That file is not a ChurchPresenter service.')
         for (const [name, b64] of Object.entries(data.files ?? {})) {
-          const dest = join(mediaDir, basename(name))
-          if (!existsSync(dest)) writeFileSync(dest, Buffer.from(b64, 'base64'))
+          // only slide pictures travel in a service file; anything else in it is left out
+          const file = basename(String(name))
+          if (!PICTURE_EXTS.includes(extOf(file)) || typeof b64 !== 'string') continue
+          const bytes = Buffer.from(b64, 'base64')
+          if (bytes.length > MAX_BYTES.picture) continue
+          const dest = join(mediaDir, file)
+          if (!existsSync(dest)) writeFileSync(dest, bytes)
         }
         const svc = data.service
         for (const it of svc.items) for (const sl of it.payload.slides) if (sl.image) sl.image = join(mediaDir, basename(sl.image))
@@ -477,12 +515,21 @@ app.whenReady().then(() => {
       async 'themes.importFile'() {
         const r = await dialog.showOpenDialog(consoleWin!, { title: 'Import a theme', properties: ['openFile'], filters: [{ name: 'ChurchPresenter theme', extensions: ['cptheme'] }] })
         if (r.canceled || !r.filePaths[0]) return null
+        checkFile(r.filePaths[0], { maxBytes: MAX_BYTES.bundle })
         let x: { format?: string; name?: string; data?: any; file?: { name: string; data: string } | null }
         try { x = JSON.parse(readFileSync(r.filePaths[0], 'utf8')) } catch { throw new UserError('That file is not a ChurchPresenter theme.') }
         if (x.format !== 'churchpresenter-theme' || !x.data || !x.name) throw new UserError('That file is not a ChurchPresenter theme.')
         if (x.file && (x.data.background?.type === 'image' || x.data.background?.type === 'video')) {
-          const dest = join(mediaDir, `${crypto.randomUUID()}${extname(x.file.name).toLowerCase()}`)
-          writeFileSync(dest, Buffer.from(x.file.data, 'base64'))
+          // the background must be a picture or video of the kind the theme says, within the size limits
+          const isVideo = x.data.background.type === 'video'
+          const fileName = basename(String(x.file.name ?? ''))
+          if (!(isVideo ? VIDEO_EXTS : PICTURE_EXTS).includes(extOf(fileName)) || typeof x.file.data !== 'string') {
+            throw new UserError('The background in that theme is not a picture or video ChurchPresenter can use.')
+          }
+          const bytes = Buffer.from(x.file.data, 'base64')
+          checkSize(bytes.length, isVideo ? MAX_BYTES.video : MAX_BYTES.picture, fileName)
+          const dest = join(mediaDir, `${crypto.randomUUID()}.${extOf(fileName)}`)
+          writeFileSync(dest, bytes)
           x.data.background.path = dest
         }
         let name = x.name
@@ -548,9 +595,10 @@ app.whenReady().then(() => {
     broadcast
   })
 
-  ipcMain.handle('api', (_e, method: string, args: unknown[]) => call(method, args))
+  // only the app's own pages may use its API (see isAppUrl)
+  ipcMain.handle('api', (e, method: string, args: unknown[]) => (isAppUrl(e.senderFrame?.url) ? call(method, args) : { ok: false, error: 'Not allowed.' }))
   void startLan()
-  ipcMain.on('speech:audio', (_e, chunk: ArrayBuffer) => deepgram?.send(chunk))
+  ipcMain.on('speech:audio', (e, chunk: ArrayBuffer) => { if (isAppUrl(e.senderFrame?.url)) deepgram?.send(chunk) })
 
   // the app's own pages (see RENDERER_DIR above); only files inside the renderer folder
   protocol.handle('app', async (req) => {
@@ -580,7 +628,7 @@ app.whenReady().then(() => {
     title: 'ChurchPresenter', autoHideMenuBar: true, icon: appIcon, webPreferences: webPrefs()
   })
   consoleWin.once('ready-to-show', () => { consoleWin?.maximize(); consoleWin?.show() })
-  consoleWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
+  consoleWin.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' } })
   // the renderer blocks unload while the service has unsaved changes; ask the operator
   consoleWin.webContents.on('will-prevent-unload', (e) => {
     const choice = dialog.showMessageBoxSync(consoleWin!, {
